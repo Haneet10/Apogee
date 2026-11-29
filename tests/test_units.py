@@ -46,3 +46,10 @@ def test_zero_and_negative():
     assert parse_length("0mm", allow_zero=True) == 0.0
     with pytest.raises(UnitError, match="zero or more"):
         parse_length("-1mm", allow_zero=True)
+
+
+@pytest.mark.parametrize("value", [float("inf"), float("nan"), "1e400 mm"])
+def test_non_finite_values_are_rejected(value):
+    # YAML reads `.inf` and `.nan` as floats, and a huge exponent overflows.
+    with pytest.raises(UnitError, match="finite"):
+        parse_length(value)

@@ -15,6 +15,7 @@ Bare numbers are always SI (metres, kilograms, kg/m³). Everything returned is S
 
 from __future__ import annotations
 
+import math
 import re
 
 __all__ = ["UnitError", "parse_density", "parse_length", "parse_mass", "parse_quantity"]
@@ -42,8 +43,8 @@ def parse_quantity(value: object, kind: str, *, allow_zero: bool = False) -> flo
         allow_zero: Accept zero. Negative values are always rejected.
 
     Raises:
-        UnitError: If the value is not a number, has an unknown unit, or is
-            negative (or zero when ``allow_zero`` is false).
+        UnitError: If the value is not a finite number, has an unknown unit,
+            or is negative (or zero when ``allow_zero`` is false).
     """
     units = UNITS[kind]
     examples = ", ".join(f"2.5{u}" for u in list(units)[:3])
@@ -66,6 +67,8 @@ def parse_quantity(value: object, kind: str, *, allow_zero: bool = False) -> flo
     else:
         raise UnitError(f"expected a {kind}, got {value!r}; write e.g. {examples}")
     si = number * factor
+    if not math.isfinite(si):
+        raise UnitError(f"{kind} must be a finite number, got {value!r}")
     if si < 0.0 or (si == 0.0 and not allow_zero):
         rule = "zero or more" if allow_zero else "more than zero"
         raise UnitError(f"{kind} must be {rule}, got {value!r}")

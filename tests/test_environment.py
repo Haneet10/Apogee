@@ -69,6 +69,15 @@ def test_from_two_vectors(target):
     )
 
 
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [((0, 0, 0), (0, 0, 1)), ((1, 0, 0), (0, 0, 0)), ((1, 0, 0), (np.nan, 0, 1))],
+)
+def test_from_two_vectors_rejects_degenerate_directions(a, b):
+    with pytest.raises(ValueError, match="non-zero"):
+        rotation.from_two_vectors(a, b)
+
+
 def test_quaternion_rate_spins_about_body_axis():
     """Integrating q̇ at a constant rate reproduces the axis-angle rotation."""
     q = np.array([1.0, 0.0, 0.0, 0.0])

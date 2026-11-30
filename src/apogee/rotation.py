@@ -101,8 +101,12 @@ def from_two_vectors(a: ArrayLike, b: ArrayLike) -> Vector:
     """
     u = np.asarray(a, dtype=np.float64)
     v = np.asarray(b, dtype=np.float64)
-    u = u / np.linalg.norm(u)
-    v = v / np.linalg.norm(v)
+    nu = float(np.linalg.norm(u))
+    nv = float(np.linalg.norm(v))
+    if nu == 0.0 or nv == 0.0 or not math.isfinite(nu * nv):
+        raise ValueError("both directions must be finite, non-zero vectors")
+    u = u / nu
+    v = v / nv
     d = float(np.dot(u, v))
     if d < -1.0 + 1e-12:  # opposite: turn half a revolution about any perpendicular
         perp = np.cross(u, [1.0, 0.0, 0.0])

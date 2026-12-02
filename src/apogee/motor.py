@@ -256,6 +256,8 @@ def _finish(header: dict[str, object], points: list[tuple[float, float]], lineno
         points.append((points[-1][0] + 1e-3, 0.0))
     t = np.array([p[0] for p in points])
     f = np.array([p[1] for p in points])
+    if not f.any():
+        raise MotorFileError(f"line {lineno}: motor {name} has zero thrust at every point")
     motor = Motor(time=t, thrust=f, **header)  # type: ignore[arg-type]
     mismatch = motor.impulse_check()
     if mismatch:
@@ -291,6 +293,10 @@ def parse_eng(text: str) -> list[Motor]:
             raise MotorFileError(
                 f"line {lineno}: expected 'time thrust' (two numbers), got {raw.strip()!r}"
             ) from None
+        if not (math.isfinite(t) and math.isfinite(f)):
+            raise MotorFileError(f"line {lineno}: time and thrust must be finite numbers")
+        if t < 0.0:
+            raise MotorFileError(f"line {lineno}: time cannot be negative ({t} s)")
         if f < 0.0:
             raise MotorFileError(f"line {lineno}: thrust cannot be negative ({f} N)")
         if points and t <= points[-1][0]:

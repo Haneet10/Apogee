@@ -137,6 +137,10 @@ def test_designations_starting_with_a_digit():
         ("C6 18 70 0 0.01 0.02 X\n0.1 -5\n", "cannot be negative"),
         ("C6 18 70 0 0.01 0.02 X\n0.1 five\n", "line 2: expected 'time thrust'"),
         ("C6 18 70 0 0.01 0.02 X\n", "no thrust data"),
+        ("C6 18 70 0 0.01 0.02 X\n0.1 nan\n0.2 0\n", "line 2: time and thrust must be finite"),
+        ("C6 18 70 0 0.01 0.02 X\n0.1 inf\n0.2 0\n", "must be finite"),
+        ("C6 18 70 0 0.01 0.02 X\n-0.1 5\n0.2 0\n", "line 2: time cannot be negative"),
+        ("C6 18 70 0 0.01 0.02 X\n0.1 0\n0.2 0\n", "zero thrust at every point"),
     ],
 )
 def test_malformed_files_say_what_is_wrong(text, message):

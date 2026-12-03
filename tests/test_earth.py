@@ -22,3 +22,23 @@ def test_geopotential_round_trip():
 def test_geopotential_known_value():
     # 11 km geometric is 10,981 m geopotential (USSA 1976 Table I).
     assert geopotential_altitude(11_000.0) == pytest.approx(10_981.0, abs=0.5)
+
+
+@pytest.mark.parametrize(
+    ("geopotential", "geometric"),
+    # USSA 1976 layer bases quoted in both altitudes (Table 4).
+    [(20_000.0, 20_063.1), (32_000.0, 32_161.9), (47_000.0, 47_350.1)],
+)
+def test_geometric_altitude_matches_layer_bases(geopotential, geometric):
+    assert geometric_altitude(geopotential) == pytest.approx(geometric, abs=0.1)
+
+
+def test_array_input_keeps_shape_and_scalar_stays_float():
+    z = np.array([[0.0, 1_000.0], [10_000.0, 30_000.0]])
+    for fn in (gravity, geopotential_altitude, geometric_altitude):
+        out = fn(z)
+        assert isinstance(out, np.ndarray)
+        assert out.shape == z.shape
+        assert isinstance(fn(1_000.0), float)
+    # Gravity falls monotonically with altitude.
+    assert np.all(np.diff(gravity(z.ravel())) < 0)

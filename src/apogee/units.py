@@ -29,6 +29,12 @@ UNITS: dict[str, dict[str, float]] = {
 
 _QUANTITY_RE = re.compile(r"^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*([^\s\d].*?)?\s*$")
 
+# Commas are only accepted as thousands separators ("1,250 g"). Anything else,
+# such as a decimal comma ("1,5 m"), would silently read ten or more times too big.
+_THOUSANDS_RE = re.compile(
+    r"^\s*[-+]?\d{1,3}(?:,\d{3})+(?:\.\d*)?(?:[eE][-+]?\d+)?(?:\s*[^\s\d,].*)?$"
+)
+
 
 class UnitError(ValueError):
     """A quantity could not be read; the message says what is accepted."""
@@ -53,6 +59,11 @@ def parse_quantity(value: object, kind: str, *, allow_zero: bool = False) -> flo
     if isinstance(value, int | float):
         number, factor = float(value), 1.0
     elif isinstance(value, str):
+        if "," in value and not _THOUSANDS_RE.match(value.replace("_", "")):
+            raise UnitError(
+                f"cannot read {kind} {value!r}: commas only separate thousands "
+                f"(1,250); use a dot for decimals, e.g. {examples}"
+            )
         match = _QUANTITY_RE.match(value.replace(",", "").replace("_", ""))
         if match is None:
             raise UnitError(f"cannot read {kind} {value!r}; write e.g. {examples}")

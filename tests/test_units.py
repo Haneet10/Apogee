@@ -53,3 +53,15 @@ def test_non_finite_values_are_rejected(value):
     # YAML reads `.inf` and `.nan` as floats, and a huge exponent overflows.
     with pytest.raises(UnitError, match="finite"):
         parse_length(value)
+
+
+@pytest.mark.parametrize("value", ["1,5 m", "0,25m", "12,50 mm", "1,2,3 m", ",5 m"])
+def test_decimal_commas_are_rejected_not_misread(value):
+    # Stripping the comma would turn "1,5 m" into 15 m without a word.
+    with pytest.raises(UnitError, match="commas only separate thousands"):
+        parse_length(value)
+
+
+@pytest.mark.parametrize(("value", "metres"), [("1,250 mm", 1.25), ("12,000.5mm", 12.0005)])
+def test_thousands_separators_still_work(value, metres):
+    assert parse_length(value) == pytest.approx(metres)

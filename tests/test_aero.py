@@ -6,6 +6,7 @@ import pytest
 
 from apogee.aero import (
     Aerodynamics,
+    _Fins,
     base_drag_coefficient,
     fin_leading_edge_drag,
     skin_friction_coefficient,
@@ -81,6 +82,26 @@ def test_fin_normal_force_and_cp_match_hand_calculation():
     assert fins.cp == pytest.approx(FIN_CP, rel=1e-12)
     assert nose.cn_alpha == pytest.approx(2.0)
     assert nose.cp == pytest.approx(0.2, rel=1e-6)
+
+
+def _fin(root, tip, span, sweep):
+    return _Fins("fin", 3, root, tip, span, sweep, 0.003, 0.0, 0.05)
+
+
+def test_fin_geometry_of_rectangular_and_pointed_fins():
+    square = _fin(0.1, 0.1, 0.08, 0.0)
+    assert square.area == pytest.approx(0.008)
+    assert square.mean_aerodynamic_chord == pytest.approx(0.1)
+    assert square.leading_edge_sweep == 0.0
+    assert square.mid_chord_sweep == 0.0
+
+    # A clipped-to-a-point delta: tip chord zero, leading edge at 45°.
+    delta = _fin(0.12, 0.0, 0.06, 0.06)
+    assert delta.area == pytest.approx(0.0036)
+    assert delta.mean_aerodynamic_chord == pytest.approx(2.0 / 3.0 * 0.12)
+    assert delta.leading_edge_sweep == pytest.approx(math.pi / 4)
+    # The mid-chord line runs from x = 0.06 at the root to x = 0.06 at the tip.
+    assert delta.mid_chord_sweep == pytest.approx(0.0, abs=1e-15)
 
 
 def test_whole_rocket_cp_is_the_lift_weighted_average():

@@ -288,18 +288,26 @@ class _Fins:
 
     @property
     def area(self) -> float:
+        """Planform area of one fin [m²] (a trapezoid)."""
         return 0.5 * (self.root + self.tip) * self.span
 
     @property
     def mid_chord_sweep(self) -> float:
+        """Sweep of the mid-chord line [rad], used by Barrowman's fin lift slope."""
         return math.atan2(self.sweep + 0.5 * self.tip - 0.5 * self.root, self.span)
 
     @property
     def leading_edge_sweep(self) -> float:
+        """Sweep of the leading edge [rad], used for leading-edge pressure drag."""
         return math.atan2(self.sweep, self.span)
 
     @property
     def mean_aerodynamic_chord(self) -> float:
+        """Mean aerodynamic chord of a trapezoidal fin [m].
+
+        ``2/3 (c_r + c_t - c_r c_t / (c_r + c_t))``: equal to the chord for a
+        rectangular fin and ``2/3 c_r`` for a pointed (triangular) one.
+        """
         c_r, c_t = self.root, self.tip
         return 2.0 / 3.0 * (c_r + c_t - c_r * c_t / (c_r + c_t))
 

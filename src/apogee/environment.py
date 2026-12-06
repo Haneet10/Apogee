@@ -28,6 +28,13 @@ from numpy.typing import NDArray
 __all__ = ["LaunchSite", "Wind"]
 
 
+def _require_finite(what: str, **values: float) -> None:
+    """Reject NaN and infinite inputs, which would otherwise poison the whole flight."""
+    for name, value in values.items():
+        if not math.isfinite(value):
+            raise ValueError(f"{what} {name} must be a finite number, got {value}")
+
+
 @dataclass(frozen=True)
 class Wind:
     """A steady horizontal wind that strengthens with height.
@@ -52,6 +59,13 @@ class Wind:
     exponent: float = 1.0 / 7.0
 
     def __post_init__(self) -> None:
+        _require_finite(
+            "wind",
+            speed=self.speed,
+            direction=self.direction,
+            reference_height=self.reference_height,
+            exponent=self.exponent,
+        )
         if self.speed < 0.0:
             raise ValueError(
                 f"wind speed must be zero or positive, got {self.speed}; "
@@ -59,6 +73,9 @@ class Wind:
             )
         if self.reference_height <= 0.0:
             raise ValueError("wind reference height must be positive")
+        if self.exponent < 0.0:
+            # A negative exponent makes the wind grow without bound towards the pad.
+            raise ValueError(f"wind exponent must be zero or positive, got {self.exponent}")
 
     def speed_at(self, height: float) -> float:
         """Wind speed [m/s] at ``height`` metres above the pad."""
@@ -99,6 +116,13 @@ class LaunchSite:
     wind: Wind = field(default_factory=Wind)
 
     def __post_init__(self) -> None:
+        _require_finite(
+            "launch site",
+            rail_length=self.rail_length,
+            tilt=self.tilt,
+            heading=self.heading,
+            altitude=self.altitude,
+        )
         if self.rail_length < 0.0:
             raise ValueError(f"rail length must be zero or positive, got {self.rail_length}")
         if not 0.0 <= self.tilt < 90.0:

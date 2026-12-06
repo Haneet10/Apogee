@@ -29,6 +29,32 @@ def test_wind_rejects_negative_speed():
         Wind(speed=-3.0)
 
 
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"speed": math.nan},
+        {"speed": math.inf},
+        {"direction": math.nan},
+        {"reference_height": math.inf},
+        {"exponent": math.nan},
+    ],
+)
+def test_wind_rejects_non_finite_inputs(kwargs):
+    with pytest.raises(ValueError, match="finite"):
+        Wind(**kwargs)
+
+
+def test_wind_rejects_negative_exponent():
+    with pytest.raises(ValueError, match="exponent"):
+        Wind(speed=5.0, exponent=-0.2)
+
+
+@pytest.mark.parametrize("field", ["rail_length", "tilt", "heading", "altitude"])
+def test_launch_site_rejects_non_finite_inputs(field):
+    with pytest.raises(ValueError, match=f"{field} must be a finite"):
+        LaunchSite(**{field: math.nan})
+
+
 def test_rail_direction():
     np.testing.assert_allclose(LaunchSite().rail_direction, [0, 0, 1])
     d = LaunchSite(tilt=30.0, heading=90.0).rail_direction

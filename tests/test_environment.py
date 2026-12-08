@@ -104,6 +104,28 @@ def test_from_two_vectors_rejects_degenerate_directions(a, b):
         rotation.from_two_vectors(a, b)
 
 
+@pytest.mark.parametrize(
+    ("axis", "angle", "message"),
+    [
+        ((0, 0, 1, 0), 1.0, "3 components"),
+        ((0, 1), 1.0, "3 components"),
+        ((np.inf, 0, 1), 1.0, "finite"),
+        ((0, np.nan, 1), 1.0, "finite"),
+        ((0, 0, 1), math.nan, "angle must be finite"),
+        ((0, 0, 1), math.inf, "angle must be finite"),
+    ],
+)
+def test_from_axis_angle_rejects_bad_input(axis, angle, message):
+    with pytest.raises(ValueError, match=message):
+        rotation.from_axis_angle(axis, angle)
+
+
+def test_from_axis_angle_normalises_the_axis():
+    np.testing.assert_allclose(
+        rotation.from_axis_angle([0, 0, 5.0], 0.7), rotation.from_axis_angle([0, 0, 1], 0.7)
+    )
+
+
 def test_quaternion_rate_spins_about_body_axis():
     """Integrating q̇ at a constant rate reproduces the axis-angle rotation."""
     q = np.array([1.0, 0.0, 0.0, 0.0])

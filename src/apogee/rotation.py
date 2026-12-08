@@ -83,11 +83,20 @@ def rate(q: ArrayLike, omega: ArrayLike) -> Vector:
 
 
 def from_axis_angle(axis: ArrayLike, angle: float) -> Vector:
-    """Rotation by ``angle`` [rad] about ``axis`` (right-hand rule)."""
+    """Rotation by ``angle`` [rad] about ``axis`` (right-hand rule).
+
+    The axis need not be unit length, but it must be a finite 3-vector.
+    """
     a = np.asarray(axis, dtype=np.float64)
+    if a.shape != (3,):
+        raise ValueError(f"rotation axis must have 3 components, got shape {a.shape}")
     norm = float(np.linalg.norm(a))
+    if not math.isfinite(norm):
+        raise ValueError("rotation axis must be finite")
     if norm == 0.0:
         raise ValueError("rotation axis must not be the zero vector")
+    if not math.isfinite(angle):
+        raise ValueError(f"rotation angle must be finite, got {angle!r}")
     s = math.sin(0.5 * angle) / norm
     return np.array([math.cos(0.5 * angle), a[0] * s, a[1] * s, a[2] * s])
 

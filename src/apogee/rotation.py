@@ -110,6 +110,10 @@ def from_two_vectors(a: ArrayLike, b: ArrayLike) -> Vector:
     """
     u = np.asarray(a, dtype=np.float64)
     v = np.asarray(b, dtype=np.float64)
+    if u.shape != (3,) or v.shape != (3,):
+        raise ValueError(
+            f"both directions must have 3 components, got shapes {u.shape} and {v.shape}"
+        )
     nu = float(np.linalg.norm(u))
     nv = float(np.linalg.norm(v))
     if nu == 0.0 or nv == 0.0 or not math.isfinite(nu * nv):

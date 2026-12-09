@@ -105,6 +105,14 @@ def test_from_two_vectors_rejects_degenerate_directions(a, b):
 
 
 @pytest.mark.parametrize(
+    ("a", "b"), [((1, 0), (0, 1)), ((1, 0, 0), (0, 1)), ((1, 0, 0, 0), (0, 0, 1))]
+)
+def test_from_two_vectors_rejects_wrong_shapes(a, b):
+    with pytest.raises(ValueError, match="3 components"):
+        rotation.from_two_vectors(a, b)
+
+
+@pytest.mark.parametrize(
     ("axis", "angle", "message"),
     [
         ((0, 0, 1, 0), 1.0, "3 components"),

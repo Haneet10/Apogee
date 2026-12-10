@@ -27,6 +27,15 @@ UNITS: dict[str, dict[str, float]] = {
     "density": {"kg/m3": 1.0, "kg/m³": 1.0, "g/cm3": 1000.0, "g/cm³": 1000.0},
 }
 
+#: Other common spellings, folded into the names above before lookup so error
+#: messages still list one spelling per unit.
+ALIASES: dict[str, str] = {
+    "lbs": "lb",
+    "kg/m^3": "kg/m3",
+    "g/cm^3": "g/cm3",
+    "g/cc": "g/cm3",
+}
+
 _QUANTITY_RE = re.compile(r"^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*([^\s\d].*?)?\s*$")
 
 # Commas are only accepted as thousands separators ("1,250 g"). Anything else,
@@ -69,6 +78,7 @@ def parse_quantity(value: object, kind: str, *, allow_zero: bool = False) -> flo
             raise UnitError(f"cannot read {kind} {value!r}; write e.g. {examples}")
         number = float(match.group(1))
         unit = (match.group(2) or "").replace(" ", "").lower()
+        unit = ALIASES.get(unit, unit)
         if unit and unit not in units:
             raise UnitError(
                 f"unknown {kind} unit {match.group(2)!r} in {value!r}; "

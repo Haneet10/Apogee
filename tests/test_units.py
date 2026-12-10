@@ -24,6 +24,20 @@ def test_density_units():
     assert parse_density(630) == 630.0
 
 
+@pytest.mark.parametrize(
+    ("value", "si"),
+    [("2 lbs", 0.90718474), ("1200 kg/m^3", 1200.0), ("1.85 g/cm^3", 1850.0), ("0.95 g/cc", 950.0)],
+)
+def test_common_alternate_spellings(value, si):
+    parse = parse_mass if "lb" in value else parse_density
+    assert parse(value) == pytest.approx(si)
+
+
+def test_aliases_do_not_cross_kinds():
+    with pytest.raises(UnitError, match="unknown length unit"):
+        parse_length("2 lbs")
+
+
 def test_unknown_unit_lists_the_accepted_ones():
     with pytest.raises(UnitError, match=r"use one of: m, cm, mm, in, ft"):
         parse_length("3 furlongs")

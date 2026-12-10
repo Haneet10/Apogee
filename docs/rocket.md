@@ -36,8 +36,8 @@ Everything else goes in a body tube's `contents`.
 | `mass` | contents | `mass` | `length` (0, a point mass), `diameter` (0) |
 
 * **Units.** Every length and mass may carry a unit: `mm`, `cm`, `m`, `in`,
-  `ft` and `g`, `kg`, `oz`, `lb`. Bare numbers are SI. Densities take `kg/m3`
-  or `g/cm3`.
+  `ft` and `g`, `kg`, `oz`, `lb` (or `lbs`). Bare numbers are SI. Densities
+  take `kg/m3` or `g/cm3` (also written `kg/m^3`, `g/cm^3` or `g/cc`).
 * **Position.** Inside a tube, `position` is the distance from the tube's front
   end to the part's front end; `aft_offset` is the distance from the tube's aft
   end to the part's aft end. Fins and inner tubes sit flush with the tail of

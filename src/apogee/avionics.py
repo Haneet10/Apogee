@@ -184,7 +184,9 @@ class AltitudeFilter:
         p = f @ self.p @ f.T + self._q
         z = np.array([baro_altitude, vertical_acceleration])
         s = h @ p @ h.T + self._r
-        k = p @ h.T @ np.linalg.inv(s)
+        # K = P Hᵀ S⁻¹, solved rather than inverted; S and P are symmetric,
+        # so Kᵀ = S⁻¹ H P.
+        k = np.linalg.solve(s, h @ p).T
         self.x = x + k @ (z - h @ x)
         # Joseph form: stays symmetric and positive definite under round-off.
         i_kh = np.eye(3) - k @ h

@@ -1195,9 +1195,26 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+# argparse only treats bare numbers like -500 as values; "-1.5km" reads as an
+# unknown option, so catch it first and say how to write it.
+_NEGATIVE_WITH_UNIT = re.compile(r"^-(?:\d+\.?\d*|\.\d+)\s*[a-z]+$", re.IGNORECASE)
+
+
+def _check_negative_quantities(parser: argparse.ArgumentParser, argv: Sequence[str]) -> None:
+    for token in argv:
+        if token == "--":
+            return
+        if _NEGATIVE_WITH_UNIT.match(token):
+            parser.error(
+                f"{token!r} looks like an option; write negative values with a unit "
+                f"after -- (apogee atmosphere -- {token}) or with = (--altitude={token})"
+            )
+
+
 def main(argv: Sequence[str] | None = None, out: TextIO | None = None) -> int:
     """Run the CLI and return a process exit code."""
     parser = build_parser()
+    _check_negative_quantities(parser, sys.argv[1:] if argv is None else argv)
     args = parser.parse_args(argv)
     if args.command is None:
         parser.print_help(out or sys.stdout)

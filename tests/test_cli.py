@@ -65,6 +65,26 @@ def test_out_of_range_exits_2_with_message(capsys):
     assert "outside the 1976 US Standard Atmosphere" in capsys.readouterr().err
 
 
+def test_negative_altitude_with_unit_after_double_dash():
+    _, text = run("atmosphere", "--", "-1.5km")
+    assert text.splitlines()[3].split()[0] == "-1,500"
+
+
+@pytest.mark.parametrize("argv", [("atmosphere", "-1.5km"), ("atmosphere", "0", "-500 m", "--csv")])
+def test_negative_altitude_with_unit_explains_how_to_write_it(argv, capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        run(*argv)
+    assert exit_info.value.code == 2
+    err = capsys.readouterr().err
+    assert "looks like an option" in err
+    assert "apogee atmosphere --" in err
+
+
+def test_bare_negative_numbers_still_parse():
+    _, text = run("atmosphere", "-500")
+    assert text.splitlines()[3].split()[0] == "-500"
+
+
 def test_no_command_prints_help():
     code, text = run()
     assert code == 0

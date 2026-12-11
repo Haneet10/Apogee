@@ -62,8 +62,8 @@ def impulse_class(total_impulse: float) -> str:
     >>> impulse_class(8.8), impulse_class(6026.0)
     ('C', 'M')
     """
-    if total_impulse <= 0.0:
-        raise ValueError("total impulse must be positive")
+    if not (math.isfinite(total_impulse) and total_impulse > 0.0):
+        raise ValueError(f"total impulse must be a finite positive number, got {total_impulse!r}")
     # 1e-9 absorbs floating-point noise exactly on a class boundary.
     n = math.ceil(math.log2(total_impulse / 2.5) - 1e-9)
     if n >= 0:

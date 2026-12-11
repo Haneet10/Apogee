@@ -1,3 +1,4 @@
+import math
 from pathlib import Path
 
 import numpy as np
@@ -87,6 +88,12 @@ def test_inertia_matches_tube_plus_cylinder():
 )
 def test_impulse_classes(impulse, letter):
     assert impulse_class(impulse) == letter
+
+
+@pytest.mark.parametrize("impulse", [0.0, -5.0, math.nan, math.inf])
+def test_impulse_class_rejects_non_physical_impulse(impulse):
+    with pytest.raises(ValueError, match="finite positive"):
+        impulse_class(impulse)
 
 
 def test_example_motor_matches_its_published_impulse():

@@ -172,6 +172,12 @@ def test_ellipse_input_checks():
         confidence_ellipse(np.zeros(5), np.zeros(5), 1.0)
     with pytest.raises(ValueError, match="at least 3"):
         confidence_ellipse(np.zeros(2), np.zeros(2))
+    with pytest.raises(ValueError, match="same length"):
+        confidence_ellipse(np.zeros(5), np.zeros(4))
+    with pytest.raises(ValueError, match="same length"):
+        confidence_ellipse(np.zeros((2, 3)), np.zeros((2, 3)))
+    with pytest.raises(ValueError, match="finite"):
+        confidence_ellipse(np.array([0.0, 1.0, np.nan]), np.zeros(3))
 
 
 # --- Full Monte Carlo runs ---------------------------------------------------------

@@ -203,8 +203,14 @@ def confidence_ellipse(east: Vector, north: Vector, probability: float = 0.95) -
         raise ValueError(f"probability must be between 0 and 1, got {probability}")
     east = np.asarray(east, dtype=np.float64)
     north = np.asarray(north, dtype=np.float64)
+    if east.shape != north.shape or east.ndim != 1:
+        raise ValueError(
+            f"east and north must be 1-D and the same length, got {east.shape} and {north.shape}"
+        )
     if east.size < 3:
         raise ValueError("a confidence ellipse needs at least 3 points")
+    if not (np.isfinite(east).all() and np.isfinite(north).all()):
+        raise ValueError("a confidence ellipse needs finite points; drop unsolved flights")
     cov = np.cov(np.vstack([east, north]))
     values, vectors = np.linalg.eigh(cov)  # ascending
     values = np.clip(values, 0.0, None)

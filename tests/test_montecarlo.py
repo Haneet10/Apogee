@@ -8,7 +8,9 @@ from apogee.cli import example_path, main
 from apogee.environment import LaunchSite, Wind
 from apogee.flight import simulate
 from apogee.montecarlo import (
+    Dispersion,
     Ellipse,
+    Sample,
     Scatter,
     confidence_ellipse,
     draw_samples,
@@ -172,6 +174,25 @@ def test_ellipse_input_checks():
         confidence_ellipse(np.zeros(5), np.zeros(5), 1.0)
     with pytest.raises(ValueError, match="at least 3"):
         confidence_ellipse(np.zeros(2), np.zeros(2))
+    with pytest.raises(ValueError, match="same number"):
+        confidence_ellipse(np.zeros(5), np.zeros(4))
+    with pytest.raises(ValueError, match="finite"):
+        confidence_ellipse(np.array([0.0, 1.0, math.nan]), np.zeros(3))
+
+
+def test_flights_that_never_landed_are_left_out_of_the_landing_zone():
+    def sample(run, east, north):
+        return Sample(run, 0, 0, 0, 0, 1, 1, 1, 1, east=east, north=north)
+
+    rng = np.random.default_rng(1)
+    landed = [sample(i, float(e), float(n)) for i, (e, n) in enumerate(rng.normal(0, 20, (50, 2)))]
+    lost = sample(50, math.nan, math.nan)
+    d = Dispersion(nominal=landed[0], samples=(*landed, lost), scatter=Scatter.none(), seed=0)
+    clean = Dispersion(nominal=landed[0], samples=tuple(landed), scatter=Scatter.none(), seed=0)
+
+    assert d.landed.sum() == 50 and not d.landed[-1]
+    assert d.ellipse(0.95) == clean.ellipse(0.95)
+    assert d.radius(0.95) == pytest.approx(clean.radius(0.95))
 
 
 # --- Full Monte Carlo runs ---------------------------------------------------------

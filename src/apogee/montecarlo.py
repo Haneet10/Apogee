@@ -203,6 +203,12 @@ def confidence_ellipse(east: Vector, north: Vector, probability: float = 0.95) -
         raise ValueError(f"probability must be between 0 and 1, got {probability}")
     east = np.asarray(east, dtype=np.float64)
     north = np.asarray(north, dtype=np.float64)
+    if east.shape != north.shape:
+        raise ValueError(
+            f"east and north need the same number of points, got {east.size} and {north.size}"
+        )
+    if not (np.isfinite(east).all() and np.isfinite(north).all()):
+        raise ValueError("landing points must be finite; drop flights that did not land first")
     if east.size < 3:
         raise ValueError("a confidence ellipse needs at least 3 points")
     cov = np.cov(np.vstack([east, north]))
@@ -260,13 +266,22 @@ class Dispersion:
         """Distance from the pad of every landing [m]."""
         return np.hypot(self.east, self.north)
 
+    @property
+    def landed(self) -> NDArray[np.bool_]:
+        """Which flights reached the ground within the simulated time."""
+        return np.isfinite(self.east) & np.isfinite(self.north)
+
     def ellipse(self, probability: float = 0.95) -> Ellipse:
-        """Confidence ellipse of the landing points."""
-        return confidence_ellipse(self.east, self.north, probability)
+        """Confidence ellipse of the landing points (flights that landed)."""
+        ok = self.landed
+        return confidence_ellipse(self.east[ok], self.north[ok], probability)
 
     def radius(self, fraction: float = 0.95) -> float:
-        """Radius around the pad that holds ``fraction`` of the landings [m]."""
-        return float(np.quantile(self.landing_distance, fraction))
+        """Radius around the pad that holds ``fraction`` of the landings [m].
+
+        Flights that never landed are left out rather than turning the answer into NaN.
+        """
+        return float(np.quantile(self.landing_distance[self.landed], fraction))
 
     def write_csv(self, target: str | Path | TextIO) -> int:
         """Write one row per flight (inputs, then results); returns the row count."""

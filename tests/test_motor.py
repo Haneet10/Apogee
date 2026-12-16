@@ -148,6 +148,9 @@ def test_designations_starting_with_a_digit():
         ("C6 18 70 0 0.01 0.02 X\n0.1 inf\n0.2 0\n", "must be finite"),
         ("C6 18 70 0 0.01 0.02 X\n-0.1 5\n0.2 0\n", "line 2: time cannot be negative"),
         ("C6 18 70 0 0.01 0.02 X\n0.1 0\n0.2 0\n", "zero thrust at every point"),
+        ("C6 nan 70 0 0.01 0.02 X\n0.1 5\n0.2 0\n", "line 1: diameter, length and masses"),
+        ("C6 18 inf 0 0.01 0.02 X\n0.1 5\n0.2 0\n", "positive, finite"),
+        ("C6 18 70 0 0.01 nan X\n0.1 5\n0.2 0\n", "positive, finite"),
     ],
 )
 def test_malformed_files_say_what_is_wrong(text, message):

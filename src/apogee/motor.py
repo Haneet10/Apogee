@@ -220,8 +220,10 @@ def _parse_header(fields: list[str], lineno: int) -> dict[str, object]:
         raise MotorFileError(
             f"line {lineno}: diameter, length and masses must be numbers in {fields!r}"
         ) from None
-    if min(values) <= 0.0:
-        raise MotorFileError(f"line {lineno}: diameter, length and masses must be positive")
+    if not all(math.isfinite(v) and v > 0.0 for v in values):
+        raise MotorFileError(
+            f"line {lineno}: diameter, length and masses must be positive, finite numbers"
+        )
     if values[2] > values[3]:
         raise MotorFileError(
             f"line {lineno}: propellant mass {values[2]} kg is more than the "
@@ -230,9 +232,11 @@ def _parse_header(fields: list[str], lineno: int) -> dict[str, object]:
     delay_list: list[float] = []
     for d in delays.split("-"):
         try:
-            delay_list.append(float(d))
+            delay = float(d)
         except ValueError:
             continue  # "P" (plugged) or other markers
+        if math.isfinite(delay):
+            delay_list.append(delay)
     return {
         "designation": name,
         "manufacturer": maker,

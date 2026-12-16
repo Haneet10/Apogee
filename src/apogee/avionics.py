@@ -187,8 +187,9 @@ class AltitudeFilter:
         # K = P Hᵀ S⁻¹, solved rather than inverted; S and P are symmetric,
         # so Kᵀ = S⁻¹ H P.
         k = np.linalg.solve(s, h @ p).T
-        self.x = x + k @ (z - h @ x)
+        x_new: Vector = x + k @ (z - h @ x)
         # Joseph form: stays symmetric and positive definite under round-off.
         i_kh = np.eye(3) - k @ h
+        self.x = x_new
         self.p = i_kh @ p @ i_kh.T + k @ self._r @ k.T
-        return self.x
+        return x_new

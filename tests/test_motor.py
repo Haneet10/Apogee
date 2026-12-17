@@ -52,6 +52,24 @@ def test_impulse_at_is_exact_on_piecewise_linear_thrust():
     assert numeric == pytest.approx(m.total_impulse, rel=1e-6)
 
 
+def test_thrust_is_zero_outside_the_burn_and_linear_inside():
+    (m,) = parse_eng(TRAPEZOID)
+    # The simulator asks for thrust on the rail before t = 0 and all through
+    # the coast, so both ends must read zero rather than the end values.
+    assert m.thrust_at(-0.5) == 0.0
+    assert m.thrust_at(m.burn_time) == 0.0
+    assert m.thrust_at(m.burn_time + 10.0) == 0.0
+    assert m.thrust_at(0.05) == pytest.approx(5.0)
+    assert m.thrust_at(0.95) == pytest.approx(5.0)
+
+
+def test_specific_impulse_by_hand():
+    (m,) = parse_eng(TRAPEZOID)
+    # 9 N·s from 10 g of propellant: 9 / (0.010 · 9.80665) = 91.77 s
+    assert m.specific_impulse == pytest.approx(9.0 / (0.010 * 9.80665))
+    assert m.specific_impulse == pytest.approx(91.77, abs=0.01)
+
+
 def test_mass_falls_with_delivered_impulse():
     (m,) = parse_eng(TRAPEZOID)
     assert m.mass_at(0.0) == pytest.approx(0.025)

@@ -108,6 +108,14 @@ def test_user_folders_add_and_override(tmp_path, monkeypatch):
     assert motor_path_dirs() == [mine]
 
 
+def test_upper_case_eng_extension_is_read(tmp_path):
+    (tmp_path / "LOUD.ENG").write_text("J99-P 38 300 P 0.5 1.0 Acme\n0.1 120\n5.0 100\n5.1 0\n")
+    (tmp_path / "notes.txt").write_text("not a motor\n")
+    cat = MotorCatalog.load([tmp_path], use_env=False)
+    assert cat.get("Acme J99").path.name == "LOUD.ENG"
+    assert cat.warnings == ()
+
+
 def test_missing_extra_folder_is_an_error(tmp_path):
     with pytest.raises(NotADirectoryError, match="motor folder not found"):
         MotorCatalog.load([tmp_path / "nope"], use_env=False)

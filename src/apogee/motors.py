@@ -191,7 +191,8 @@ class MotorCatalog:
             if not directory.is_dir():
                 warnings.append(f"APOGEE_MOTOR_PATH folder not found: {directory}")
                 continue
-            for file in sorted(directory.glob("*.eng")):
+            files = (f for f in directory.iterdir() if f.suffix.lower() == ".eng" and f.is_file())
+            for file in sorted(files):
                 try:
                     motors = parse_eng(file.read_text(encoding="utf-8", errors="replace"))
                 except MotorFileError as exc:

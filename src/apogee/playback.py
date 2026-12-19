@@ -301,7 +301,7 @@ def playback(flight: Flight, passive: Flight | None = None) -> dict[str, Any]:
 def _stability(flight: Flight, kept: list[int]) -> dict[str, Any]:
     """Margin, CG and CP from ignition to apogee, on the playback's kept samples."""
     s = stability_history(flight)
-    idx = np.asarray([i for i in kept if i < len(s.t)])
+    idx = np.asarray([i for i in kept if i < len(s.t)], dtype=np.intp)
     low, gust = s.minimum, s.minimum_with_aoa
     word, notes = s.verdict()
     q, t_q, margin_q = s.max_q

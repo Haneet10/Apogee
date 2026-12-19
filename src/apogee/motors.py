@@ -128,12 +128,9 @@ class CatalogEntry:
     @property
     def keys(self) -> tuple[str, ...]:
         """Normalised strings a query is matched against."""
-        m = self.motor
-        head = m.manufacturer.split("/")[0].strip().upper()
-        makers = _MAKERS.get(head, (m.manufacturer,))
-        names = {self.short_name, m.designation, self.path.stem}
+        names = {self.short_name, self.motor.designation, self.path.stem}
         out = {_key(n) for n in names}
-        out |= {_key(f"{mk} {n}") for mk in makers for n in names}
+        out |= {_key(f"{mk} {n}") for mk in self._maker_names() for n in names}
         return tuple(sorted(out))
 
     def matches(self, query: str) -> bool:

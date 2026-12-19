@@ -66,6 +66,7 @@ compact JSON (about 80 kB for Kestrel). Top-level keys:
 | `phases` | Run-length `{name, start, end}`; boundaries sit on the event that caused them |
 | `series` | Equal-length columns `t`, `east`, `north`, `up`, `speed`, `mach`, `acceleration_g`, `pitch` and `attitude` (body-to-world quaternions `[w, x, y, z]`); airbrake flights add `airbrakes`, the panel extension 0 to 1 |
 | `airbrakes` | `null`, or for an airbrake flight: `target`, `error`, `passive_apogee` (when written by `apogee simulate`, which also flies the rocket passively), `max_mach`, `travel_time` and `log`, the flight computer's 10 Hz record (`t`, filtered `altitude` and `velocity`, `predicted_apogee` with `null` before burnout, `command`, `deployment`, `drag_factor`). `rocket.outline.airbrakes` gives the module's station and panel size. Older viewers ignore these keys |
+| `stability` | The static margin from ignition to apogee on the kept samples (`t`, `cg`, `cp`, `margin`, `margin_aoa`, `alpha`), the counting `window`, `verdict` and `notes`, and the headline margins (`rail_exit`, `burnout`, `minimum`, `minimum_with_aoa`, `max_q`); see [`stability.md`](stability.md). Older viewers ignore it |
 
 Samples are thinned by phase: at most every 0.02 s on the rail and under thrust, 0.1 s
 while coasting and 0.5 s under a canopy, and the step at or nearest each event is always

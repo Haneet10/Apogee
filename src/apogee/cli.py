@@ -9,8 +9,12 @@ Commands
     Load a rocket YAML file and print its parts, mass, centre of gravity and
     moments of inertia at liftoff and burnout. Without FILE, the bundled
     example rocket (Kestrel) is shown.
-``apogee motor [FILE]``
-    Summarise a RASP ``.eng`` thrust curve: impulse, class check, thrust.
+``apogee motor [FILE | NAME]``
+    Summarise a RASP ``.eng`` thrust curve or a catalogue motor: impulse,
+    class check, thrust.
+``apogee motors``, ``apogee pick``, ``apogee stability``
+    The motor catalogue, the motor finder and stability through the flight;
+    see :mod:`apogee.cli_design`.
 ``apogee aero [FILE]``
     Barrowman centre of pressure and stability margin through the burn, and
     the drag coefficient by source from Mach 0.1 upwards.
@@ -48,8 +52,10 @@ from apogee.environment import LaunchSite, Wind
 from apogee.flight import Flight, FlightError, simulate
 from apogee.montecarlo import Dispersion, Scatter, monte_carlo
 from apogee.motor import Motor, MotorFileError, load_motor
+from apogee.motors import MotorNotFoundError, resolve_motor
 from apogee.playback import write_playback
 from apogee.rocket import Rocket, RocketFileError, load_rocket
+from apogee.stability import stability_history
 
 _UNIT_TO_METRES = {"m": 1.0, "km": 1000.0, "ft": 0.3048}
 _ALTITUDE_RE = re.compile(r"^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(m|km|ft)?\s*$")
@@ -236,9 +242,14 @@ def _motor_lines(motor: Motor) -> list[tuple[str, str]]:
 
 
 def _cmd_motor(args: argparse.Namespace, out: TextIO) -> int:
+    spec = args.file or str(example_path("motors/Cesaroni_M1670.eng"))
     try:
-        motor = load_motor(args.file or example_path("motors/Cesaroni_M1670.eng"), args.designation)
-    except (FileNotFoundError, MotorFileError) as exc:
+        path = Path(spec).expanduser()
+        if path.is_file() or spec.lower().endswith(".eng"):
+            motor = load_motor(path, args.designation)
+        else:
+            motor, _ = resolve_motor(spec)
+    except (FileNotFoundError, MotorFileError, MotorNotFoundError) as exc:
         return _error(exc)
     out.write(
         f"{motor.manufacturer} {motor.designation}  ·  "
@@ -524,6 +535,15 @@ def _flight_report(flight: Flight, out: TextIO) -> None:
         ("Max acceleration", f"{accel / G0:.1f} g at {t_accel:.2f} s"),
         ("Off the rail", f"{flight.rail_exit_speed:.1f} m/s"),
     ]
+    stab = stability_history(flight)
+    word, _ = stab.verdict()
+    lines.append(
+        (
+            "Stability",
+            f"{stab.rail_exit_margin:.2f} cal off the rail, at least {stab.minimum.margin:.2f} cal "
+            f"in flight ({word}; details: apogee stability)",
+        )
+    )
     rates = []
     for e in flight.events:
         if e.name.endswith(" opens"):
@@ -994,13 +1014,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     mot = sub.add_parser(
         "motor",
-        help="summarise a motor thrust curve (.eng)",
-        description="Read a RASP .eng thrust curve and print its total impulse, impulse "
-        "class check, thrust and burn time.",
-        epilog="example:  apogee motor examples/motors/Cesaroni_M1670.eng",
+        help="summarise a motor thrust curve (.eng file or catalogue name)",
+        description="Read a RASP .eng thrust curve, or a motor from the catalogue, and print "
+        "its total impulse, impulse class check, thrust and burn time.",
+        epilog="examples:  apogee motor examples/motors/Cesaroni_M1670.eng   ·   "
+        "apogee motor L2200G",
     )
     mot.add_argument(
-        "file", metavar="FILE", nargs="?", help="RASP thrust curve (.eng); default: example"
+        "file",
+        metavar="MOTOR",
+        nargs="?",
+        help="RASP thrust curve (.eng) or a name from `apogee motors`; default: example",
     )
     mot.add_argument("--designation", metavar="NAME", help="which motor, if the file holds several")
     mot.set_defaults(handler=_cmd_motor)
@@ -1076,6 +1100,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="keep the airbrakes stowed and fly passively",
     )
     sim.set_defaults(handler=_cmd_simulate)
+
+    from apogee import cli_design  # imports this module, so load it late
+
+    cli_design.add_parsers(sub)
 
     dis = sub.add_parser(
         "dispersion",

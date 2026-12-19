@@ -130,6 +130,28 @@ Recovery      95 % of flights land within 2,721 m of the pad
 
 Every flight goes to a CSV. Each uncertainty has its own flag (`--wind-scatter 2`, `--impulse-scatter 5`, ...); the defaults and method are in [`docs/dispersion.md`](docs/dispersion.md).
 
+### Which motor?
+
+```bash
+apogee motors --fits examples/rocket.yaml   # the catalogue, filtered to what fits
+apogee pick --target 3000                   # fly every motor that fits, closest first
+```
+
+Apogee carries sixteen certified K to M motors (and reads your own `.eng` folders). `apogee pick` swaps each one that fits into the rocket, flies the full 6-DOF simulation and grades it against the NAR safety code's thrust-to-weight rule, a 52 ft/s rail-exit speed and the stability margin through the flight:
+
+```
+   Motor               Ø  Impulse  Apogee  Mach   Max  Off rail   T/W  Margin  Drift
+                    [mm]    [N·s]     [m]         [g]     [m/s]         [cal]    [m]
+─  ───────────────  ────  ───────  ──────  ────  ────  ────────  ────  ──────  ─────
+!  AeroTech M650W     75    6,006   5,475  1.16  11.5      32.5   4.9    2.51      0
+→  Cesaroni M1670     75    6,026   4,857  1.52  19.2      40.5  14.4    2.38      0
+   AeroTech L2200G    75    5,104   4,104  1.40  31.7      48.6  20.7    2.39      0
+   Cesaroni L851      75    3,679   3,226  1.01  10.0      28.4   9.1    2.45      0
+   AeroTech K1000T    75    2,497   2,302  0.82  13.5      35.4  12.3    3.11      0
+```
+
+Same impulse, 600 m apart: the slow-burning M650W loses far less to drag, but it only just clears the thrust-to-weight advice. Details: [`docs/motors.md`](docs/motors.md).
+
 ### Your own rocket
 
 Describe it in a YAML file, nose to tail. Lengths and masses take units (`mm`, `in`, `g`, `oz`...), and any part you have weighed can carry its real `mass`:
@@ -137,7 +159,7 @@ Describe it in a YAML file, nose to tail. Lengths and masses take units (`mm`, `
 ```yaml
 name: My first rocket
 motor:
-  file: Estes_C6.eng            # any RASP .eng file, e.g. from thrustcurve.org
+  file: Estes_C6.eng            # any RASP .eng file, or `name: Cesaroni M1670` from `apogee motors`
 components:
   - nose_cone: {shape: ogive, length: 100mm, diameter: 24.8mm, thickness: 1.5mm, material: polystyrene}
   - body_tube:
@@ -154,6 +176,7 @@ components:
 apogee simulate my_rocket.yaml   # the whole flight
 apogee rocket my_rocket.yaml     # parts, mass, CG and inertia
 apogee motor Estes_C6.eng        # impulse, class check, thrust curve
+apogee stability my_rocket.yaml  # static margin through the whole flight
 ```
 
 Every setting is listed in [`docs/rocket.md`](docs/rocket.md). Typos get a pointed answer: `unknown setting 'lenght'; did you mean 'length'?`
@@ -183,7 +206,7 @@ Mach         Re  Friction   Fins   Base   Nose  Cd coast  Cd burn     CP
 1.20       70.4     0.272  0.069  0.208  0.040     0.589    0.476  2,043
 ```
 
-A margin under 1 calibre gets a plain warning and a fix (more fin area or nose weight). Add `finish: smooth_paint` (or `polished`, `unfinished`, ...) to the rocket file to see what a better finish is worth. Method and validation: [`docs/aerodynamics.md`](docs/aerodynamics.md).
+A margin under 1 calibre gets a plain warning and a fix (more fin area or nose weight). `apogee stability` follows the margin through the whole flight, with the CG moving as the motor burns and the CP moving with Mach number and angle of attack; method in [`docs/stability.md`](docs/stability.md). Add `finish: smooth_paint` (or `polished`, `unfinished`, ...) to the rocket file to see what a better finish is worth. Method and validation: [`docs/aerodynamics.md`](docs/aerodynamics.md).
 
 ### From Python
 
@@ -232,7 +255,8 @@ air.density                # 1.0581 kg/m³
 
 - Load a rocket from a readable YAML file and a motor from any standard `.eng` thrust curve
 - Work out mass, centre of gravity and moments of inertia, and how they change as the motor burns
-- Find the centre of pressure and stability margin, and the drag coefficient across the speed range
+- Pick a motor: search a catalogue of certified thrust curves (plus your own), then fly every one that fits and rank them with safety checks
+- Find the centre of pressure and stability margin, and the drag coefficient across the speed range, and follow the margin through the whole flight
 - Fly the rocket in six degrees of freedom (position *and* orientation) off a tilted rail, with wind and weathercocking
 - Open drogue and main parachutes at apogee or a set altitude, drift with the wind and land
 - Report apogee, max speed and acceleration, rail-exit speed, descent rates and the landing point, and write every step to CSV
@@ -251,6 +275,8 @@ air.density                # 1.0581 kg/m³
 - Validation against RocketPy 1.13 (independent 6-DOF code, LSODA integrator) on the same inputs: apogee, time to apogee, max speed, burnout altitude and deployment time within 0.1 %, static margin identical to three decimals, in calm air and in a crosswind. The one real gap, 146 m more crosswind drift over 2.7 km, is traced to the weathercocking transient off the rail (Apogee includes body lift at angle of attack; its restoring moment matches the hand calculation). Re-checked on every commit. Details: [`docs/validation.md`](docs/validation.md)
 - Active airbrakes: a flight computer closed around the 6-DOF solver. Gaussian barometer and accelerometer noise, a three-state Kalman filter (white-jerk model, Joseph-form update), burnout detected from the estimate, in-flight drag-ratio learning, a point-mass RK4 apogee predictor checked against the 6-DOF coast to 0.5 %, and a regula falsi solve for the panel setting with a deadband and a low-speed hold. Panel drag `½ρV²·cd·A·δ` with a slew-rate-limited servo, Mach lockout and burnout lockout, all verified by tests. Method and limitations: [`docs/airbrakes.md`](docs/airbrakes.md)
 - Flight viewer: ES modules with three.js (vendored, no build step) for the 3D view and 2D canvases for the plots, falling back to a hand-written orthographic line drawing where WebGL is missing, fed by a versioned JSON playback format. Samples are thinned by phase (0.02 s under thrust, 0.1 s coasting, 0.5 s under canopy) with the event steps always kept, so 8,500 RK4 steps become about 1,000 and linear playback stays within 0.5 m of the solution on the way up (tested). Respects `prefers-reduced-motion` and the system colour scheme. Details: [`docs/viewer.md`](docs/viewer.md)
+- Motor finder: catalogue of certified RASP curves (bundled, `APOGEE_MOTOR_PATH`, `--motor-dir`) with name normalisation and fuzzy suggestions; mount fit by diameter, length and overhang with standard-size adapters; each candidate flown through the full 6-DOF solver in parallel and graded against the NAR HPR Safety Code thrust-to-weight rule, NASA Student Launch's 52 ft/s rail exit and in-flight stability. Curves integrate to their certified impulse within 1 %. Details: [`docs/motors.md`](docs/motors.md)
+- Stability through the flight: static margin from the Mach-dependent Barrowman CP against the burning CG at every step, plus the margin with the flight's own angle of attack (Galejs body lift), max dynamic pressure and a verdict over the rail-exit-to-apogee window. Checked against the aerodynamic model at fixed instants (0.005 cal) and the crosswind velocity triangle at rail exit (0.6°). Details: [`docs/stability.md`](docs/stability.md)
 - Monte Carlo dispersion: seeded, parallel, reproducible for any worker count; landing ellipse from the covariance's eigenvectors and the χ² quantile, tested on known rotated Gaussians (axes within 1 %, coverage within 0.6 %). Method: [`docs/dispersion.md`](docs/dispersion.md)
 
 ## Development

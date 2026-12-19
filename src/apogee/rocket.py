@@ -7,7 +7,7 @@ body tube's ``contents`` and are placed relative to it::
     name: Kestrel
     motor:
       file: motors/Cesaroni_M1670.eng   # relative to this YAML file
-      overhang: 15mm
+      overhang: 15mm                    # or `name: Cesaroni M1670` from the catalogue
     components:
       - nose_cone: {shape: von_karman, length: 450mm, diameter: 102mm,
                     thickness: 3mm, material: fiberglass}
@@ -55,11 +55,14 @@ from apogee.components import (
     Ring,
 )
 from apogee.motor import Motor, MotorFileError, load_motor
+from apogee.motors import MotorCatalog, MotorNotFoundError, common_name
 from apogee.units import UnitError, parse_density, parse_length, parse_mass
 
 __all__ = [
     "FINISHES",
     "MATERIALS",
+    "MOTOR_DIAMETERS_MM",
+    "MotorFit",
     "PlacedComponent",
     "Rocket",
     "RocketFileError",
@@ -152,6 +155,8 @@ class Rocket:
         dry_mass_scale: Multiplier on the airframe's mass and inertia (CG kept),
             for Monte Carlo scatter; 1 for the rocket as built.
         drag_scale: Multiplier on the zero-lift drag coefficient; 1 as modelled.
+        flight_computer: Airbrake flight-computer settings, if any.
+        motor_overhang: How far the motor sticks out of the mount's aft end [m].
     """
 
     name: str
@@ -165,6 +170,7 @@ class Rocket:
     dry_mass_scale: float = 1.0
     drag_scale: float = 1.0
     flight_computer: FlightComputerSettings | None = None
+    motor_overhang: float = 0.0
 
     @property
     def length(self) -> float:
@@ -219,6 +225,49 @@ class Rocket:
             raise ValueError(f"{self.name} has no airbrakes to aim for an apogee with")
         settings = self.flight_computer or FlightComputerSettings()
         return replace(self, flight_computer=replace(settings, target_apogee=target_apogee))
+
+    @property
+    def motor_mount(self) -> PlacedComponent | None:
+        """The inner tube the motor sits in, or ``None`` if the rocket has none."""
+        return _find_mount(list(self.parts))
+
+    def motor_fit(self, motor: Motor) -> MotorFit:
+        """Whether ``motor`` fits this rocket's motor mount, and how.
+
+        >>> from apogee.cli import example_path
+        >>> from apogee.motors import MotorCatalog
+        >>> kestrel = load_rocket(example_path("rocket.yaml"))
+        >>> cat = MotorCatalog.load(use_env=False)
+        >>> kestrel.motor_fit(cat.get("M1670").motor).fits
+        True
+        >>> kestrel.motor_fit(cat.get("M2245").motor).reason
+        'M2245 is 1025 mm long; the mount takes up to 815 mm'
+        >>> kestrel.motor_fit(cat.get("K400C").motor).adapter
+        True
+        """
+        return motor_fit(list(self.parts), motor, self.motor_overhang)
+
+    def with_motor(self, motor: Motor, *, adapter: bool = True) -> Rocket:
+        """A copy flying ``motor``, placed in the mount with the same overhang.
+
+        Args:
+            motor: The new motor.
+            adapter: Allow a motor narrower than the mount (flown in an
+                adapter tube, whose mass is not added).
+
+        Raises:
+            ValueError: If the motor does not fit, saying why.
+        """
+        fit = self.motor_fit(motor)
+        if not fit.fits or (fit.adapter and not adapter):
+            raise ValueError(fit.reason or f"{motor.designation} needs an adapter")
+        return replace(
+            self,
+            motor=motor,
+            motor_position=fit.position,
+            warnings=tuple(w for w in self.warnings if not _is_motor_warning(w, self.motor))
+            + motor.warnings,
+        )
 
     def dry_mass_properties(self) -> MassProperties:
         """The rocket without its motor."""
@@ -617,7 +666,7 @@ def rocket_from_dict(data: object, base_dir: Path | None = None) -> Rocket:
                 "a body tube's 'contents')"
             )
 
-    motor, motor_pos = _motor(top, parts, base_dir, warnings)
+    motor, motor_pos, overhang = _motor(top, parts, base_dir, warnings)
     finish, roughness = _finish(top)
     computer = _flight_computer(top)
     brakes = [p for p in parts if isinstance(p.component, Airbrakes)]
@@ -635,6 +684,7 @@ def rocket_from_dict(data: object, base_dir: Path | None = None) -> Rocket:
         finish=finish,
         roughness=roughness,
         flight_computer=computer,
+        motor_overhang=overhang,
     )
 
 
@@ -764,43 +814,121 @@ def _place(s: _Spec, part: Component, parent: BodyTube, parent_x: float, kind: s
     return parent_x + local
 
 
-def _motor(
-    top: _Spec, parts: list[PlacedComponent], base_dir: Path | None, warnings: list[str]
-) -> tuple[Motor | None, float]:
-    if not top.has("motor"):
-        return None, 0.0
-    s = _Spec(top.data["motor"], "motor", {"file", "designation", "overhang"})
-    if not s.has("file"):
-        raise RocketFileError("motor: missing 'file' (a RASP .eng thrust curve)")
-    path = Path(str(s.data["file"]))
-    if not path.is_absolute() and base_dir is not None:
-        path = base_dir / path
-    try:
-        motor = load_motor(path, s.data.get("designation"))
-    except (FileNotFoundError, MotorFileError) as exc:
-        raise RocketFileError(f"motor: {exc}") from None
-    warnings.extend(motor.warnings)
+# Standard motor case diameters [mm] (NAR/Tripoli certified sizes).
+MOTOR_DIAMETERS_MM = (6, 10.5, 13, 18, 24, 29, 38, 54, 75, 98, 152)
 
+
+@dataclass(frozen=True)
+class MotorFit:
+    """How a motor sits in a rocket's mount (see :meth:`Rocket.motor_fit`).
+
+    Attributes:
+        fits: ``True`` if it goes in (perhaps with an adapter).
+        adapter: ``True`` if the motor is a smaller standard size than the
+            mount, so it needs an adapter tube.
+        position: Nose tip to the motor's front end [m] when fitted.
+        reason: Why it does not fit, or what it needs; empty if it simply fits.
+    """
+
+    fits: bool
+    adapter: bool = False
+    position: float = 0.0
+    reason: str = ""
+
+
+def _find_mount(parts: list[PlacedComponent]) -> PlacedComponent | None:
     mounts = [p for p in parts if isinstance(p.component, InnerTube) and p.component.motor_mount]
     if not mounts:
         mounts = [p for p in parts if isinstance(p.component, InnerTube)]
         if len(mounts) > 1:
             raise RocketFileError("motor: several inner tubes; mark one with 'motor_mount: true'")
-    overhang = s.length("overhang", 0.0, zero=True)
-    if mounts:
-        mount = mounts[0]
-        tube = mount.component
-        assert isinstance(tube, InnerTube)
-        if motor.diameter > tube.inner_diameter + 5e-4:
-            raise RocketFileError(
-                f"motor: {motor.designation} is {motor.diameter * 1000:.0f} mm across but "
-                f"{tube.name!r} is only {tube.inner_diameter * 1000:.1f} mm inside"
-            )
-        aft = mount.aft
-    else:
+    return mounts[0] if mounts else None
+
+
+def _mount_size(inner_diameter: float) -> float:
+    """Largest standard motor diameter that goes in a tube this wide inside [m]."""
+    sizes = [d / 1000 for d in MOTOR_DIAMETERS_MM if d / 1000 <= inner_diameter + 5e-4]
+    return sizes[-1] if sizes else 0.0
+
+
+def motor_fit(parts: list[PlacedComponent], motor: Motor, overhang: float) -> MotorFit:
+    """Check ``motor`` against the mount among ``parts`` (see :class:`MotorFit`)."""
+    mount = _find_mount(parts)
+    name = _short(motor)
+    if mount is None:
         aft = max(p.aft for p in parts if p.parent is None)
+        return MotorFit(True, False, aft + overhang - motor.length, "no motor mount")
+    tube = mount.component
+    assert isinstance(tube, InnerTube)
+    if motor.diameter > tube.inner_diameter + 5e-4:
+        return MotorFit(
+            False,
+            reason=f"{name} is {motor.diameter * 1000:.0f} mm across but "
+            f"{tube.name!r} is only {tube.inner_diameter * 1000:.1f} mm inside",
+        )
+    room = tube.length + overhang
+    position = mount.aft + overhang - motor.length
+    if motor.length > room + 1e-3:
+        return MotorFit(
+            False,
+            position=position,
+            reason=f"{name} is {motor.length * 1000:.0f} mm long; "
+            f"the mount takes up to {room * 1000:.0f} mm",
+        )
+    size = _mount_size(tube.inner_diameter)
+    adapter = motor.diameter < size - 5e-4
+    note = f"needs a {size * 1000:.0f}-to-{motor.diameter * 1000:.0f} mm adapter" if adapter else ""
+    return MotorFit(True, adapter, position, note)
+
+
+def _short(motor: Motor) -> str:
+    return common_name(motor.designation)
+
+
+def _is_motor_warning(text: str, motor: Motor | None) -> bool:
+    return motor is not None and text in motor.warnings
+
+
+def _motor(
+    top: _Spec, parts: list[PlacedComponent], base_dir: Path | None, warnings: list[str]
+) -> tuple[Motor | None, float, float]:
+    if not top.has("motor"):
+        return None, 0.0, 0.0
+    raw = top.data["motor"]
+    if isinstance(raw, str):  # `motor: Cesaroni M1670`
+        raw = {"name": raw}
+    s = _Spec(raw, "motor", {"file", "designation", "overhang", "name"})
+    if s.has("file") and s.has("name"):
+        raise RocketFileError("motor: give 'file' (an .eng path) or 'name' (catalogue), not both")
+    if s.has("name"):
+        try:
+            motor = MotorCatalog.load().get(str(s.data["name"])).motor
+        except MotorNotFoundError as exc:
+            raise RocketFileError(f"motor: {exc}") from None
+    elif s.has("file"):
+        path = Path(str(s.data["file"]))
+        if not path.is_absolute() and base_dir is not None:
+            path = base_dir / path
+        try:
+            motor = load_motor(path, s.data.get("designation"))
+        except (FileNotFoundError, MotorFileError) as exc:
+            raise RocketFileError(f"motor: {exc}") from None
+    else:
+        raise RocketFileError(
+            "motor: add 'name' (from `apogee motors`, e.g. Cesaroni M1670) "
+            "or 'file' (a RASP .eng thrust curve)"
+        )
+    warnings.extend(motor.warnings)
+
+    overhang = s.length("overhang", 0.0, zero=True)
+    fit = motor_fit(parts, motor, overhang)
+    if fit.reason == "no motor mount":
         warnings.append("no motor mount found; the motor sits flush with the tail")
-    return motor, aft + overhang - motor.length
+    elif not fit.fits and "across" in fit.reason:
+        raise RocketFileError(f"motor: {fit.reason}")
+    elif not fit.fits:
+        warnings.append(f"motor: {fit.reason}; it is placed flush with the mount's aft end anyway")
+    return motor, fit.position, overhang
 
 
 def load_rocket(path: str | Path) -> Rocket:

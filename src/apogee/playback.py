@@ -40,6 +40,7 @@ from apogee.aero import Aerodynamics
 from apogee.components import Airbrakes, BodyTube, FinSet, NoseCone
 from apogee.earth import G0
 from apogee.flight import Flight
+from apogee.stability import stability_history
 
 __all__ = ["FORMAT", "VERSION", "playback", "sample_indices", "write_playback"]
 
@@ -293,6 +294,40 @@ def playback(flight: Flight, passive: Flight | None = None) -> dict[str, Any]:
             ),
         },
         "airbrakes": _airbrakes(flight, passive),
+        "stability": _stability(flight, kept),
+    }
+
+
+def _stability(flight: Flight, kept: list[int]) -> dict[str, Any]:
+    """Margin, CG and CP from ignition to apogee, on the playback's kept samples."""
+    s = stability_history(flight)
+    idx = np.asarray([i for i in kept if i < len(s.t)])
+    low, gust = s.minimum, s.minimum_with_aoa
+    word, notes = s.verdict()
+    q, t_q, margin_q = s.max_q
+    return {
+        "diameter": round(s.diameter, 4),
+        "verdict": word,
+        "notes": notes,
+        "rail_exit": round(s.rail_exit_margin, 3),
+        "burnout": round(s.burnout_margin, 3),
+        "minimum": {"margin": round(low.margin, 3), "time": round(low.t, 3)},
+        "minimum_with_aoa": {
+            "margin": round(gust.margin, 3),
+            "time": round(gust.t, 3),
+            "alpha": round(gust.alpha, 2),
+        },
+        "max_q": {"pressure": round(q, 1), "time": round(t_q, 3), "margin": round(margin_q, 3)},
+        "window": [
+            round(float(s.t[s.in_window][0]), 3) if s.in_window.any() else 0.0,
+            round(float(s.t[s.in_window][-1]), 3) if s.in_window.any() else 0.0,
+        ],
+        "t": _round(s.t[idx], 4),
+        "cg": _round(s.cg[idx], 4),
+        "cp": _round(s.cp_static[idx], 4),
+        "margin": _round(s.margin[idx], 3),
+        "margin_aoa": _round(s.margin_aoa[idx], 3),
+        "alpha": _round(s.alpha[idx], 2),
     }
 
 

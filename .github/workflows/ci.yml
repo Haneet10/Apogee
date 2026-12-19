@@ -45,4 +45,9 @@ jobs:
           apogee simulate --dt 0.05 -o none --json flight.json
           python -c "import json; assert json.load(open('flight.json'))['format'] == 'apogee-flight'"
           apogee dispersion --wind 4 --runs 8 --dt 0.05 -o dispersion.csv
+          apogee motors --class L
+          apogee motor L2200G
+          apogee pick --query M1670 --workers 1 --dt 0.05
+          apogee stability --wind 6 --dt 0.05 --csv stability.csv
+          test "$(wc -l < stability.csv)" -gt 100
           test "$(wc -l < dispersion.csv)" -eq 9

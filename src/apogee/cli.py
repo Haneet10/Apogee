@@ -48,8 +48,9 @@ from apogee.aero import Aerodynamics
 from apogee.atmosphere import MAX_ALTITUDE, MIN_ALTITUDE, OutOfAtmosphereError, atmosphere
 from apogee.components import MassProperties
 from apogee.earth import G0
-from apogee.environment import LaunchSite, Wind
+from apogee.environment import LaunchSite, Wind, load_wind_profile
 from apogee.flight import Flight, FlightError, simulate
+from apogee.landing import Field, dispersion_map, load_field, sigma_ellipses, write_dispersion_map
 from apogee.montecarlo import Dispersion, Scatter, monte_carlo
 from apogee.motor import Motor, MotorFileError, load_motor
 from apogee.motors import MotorNotFoundError, resolve_motor
@@ -487,11 +488,19 @@ def _site_description(site: LaunchSite) -> str:
     rail = f"{site.rail_length:g} m rail"
     rail += f", tilted {site.tilt:g}° to {compass(site.heading)}" if site.tilt else ", vertical"
     wind = site.wind
-    calm = (
-        "calm"
-        if wind.speed == 0.0
-        else (f"wind {wind.speed:g} m/s from {compass(wind.direction)} ({wind.direction:g}°)")
-    )
+    if wind.layers:
+        top = wind.layers[-1]
+        calm = (
+            f"wind profile, {len(wind.layers)} layers: {wind.speed:.1f} m/s from "
+            f"{compass(wind.direction)} at {wind.reference_height:g} m, {top[1]:.1f} m/s from "
+            f"{compass(top[2])} at {top[0]:,.0f} m"
+        )
+    else:
+        calm = (
+            "calm"
+            if wind.speed == 0.0
+            else (f"wind {wind.speed:g} m/s from {compass(wind.direction)} ({wind.direction:g}°)")
+        )
     pad = f"pad at {site.altitude:,.0f} m" if site.altitude else "pad at sea level"
     return f"{rail}  ·  {calm}  ·  {pad}"
 
@@ -572,13 +581,7 @@ def _flight_report(flight: Flight, out: TextIO) -> None:
 def _cmd_simulate(args: argparse.Namespace, out: TextIO) -> int:
     try:
         rocket = load_rocket(args.file or example_path("rocket.yaml"))
-        site = LaunchSite(
-            rail_length=args.rail,
-            tilt=args.tilt,
-            heading=args.heading,
-            altitude=args.elevation,
-            wind=Wind(speed=args.wind, direction=args.wind_from),
-        )
+        site = site_from_args(args)
         if args.target is not None:
             rocket = rocket.with_target(args.target)
         if args.no_airbrakes and rocket.airbrakes is not None:
@@ -676,7 +679,7 @@ def _positive_int(text: str) -> int:
     return value
 
 
-def _dispersion_report(d: Dispersion, out: TextIO) -> None:
+def _dispersion_report(d: Dispersion, out: TextIO, field: Field | None = None) -> None:
     def stats(values: np.ndarray, nominal: float, fmt: str) -> list[str]:
         p5, p95 = np.quantile(values, [0.05, 0.95])
         return [
@@ -701,6 +704,11 @@ def _dispersion_report(d: Dispersion, out: TextIO) -> None:
             *stats(d.landing_distance, n.landing_distance, "{:,.0f}"),
         ],
         ["Landing speed", "[m/s]", *stats(column("landing_speed"), n.landing_speed, "{:.1f}")],
+        [
+            "Drift at apogee",
+            "[m]",
+            *stats(np.array([s.apogee_drift for s in d.samples]), n.apogee_drift, "{:,.0f}"),
+        ],
     ]
     columns = [
         ("", ""),
@@ -727,18 +735,137 @@ def _dispersion_report(d: Dispersion, out: TextIO) -> None:
         f"{2 * e.semi_minor:,.0f} m wide; it holds {100 * held:.0f} % of these flights\n"
     )
     out.write(f"Recovery      95 % of flights land within {d.radius(0.95):,.0f} m of the pad\n")
+    ok = d.landed
+    if ok.sum() >= 3:
+        out.write("\n")
+        rows = []
+        for k, el in zip((1, 2, 3), sigma_ellipses(d.east[ok], d.north[ok]), strict=True):
+            share = float(np.mean(el.contains(d.east[ok], d.north[ok])))
+            rows.append(
+                [
+                    f"{k}σ",
+                    f"{100 * el.probability:.1f}",
+                    f"{2 * el.semi_major:,.0f}",
+                    f"{2 * el.semi_minor:,.0f}",
+                    f"{el.bearing:.0f}",
+                    f"{100 * share:.0f}",
+                ]
+            )
+        _table(
+            [
+                ("Ellipse", ""),
+                ("Expected", "%"),
+                ("Length", "m"),
+                ("Width", "m"),
+                ("Axis", "°"),
+                ("Holds", "%"),
+            ],
+            rows,
+            out,
+            left=1,
+        )
+    if field is not None:
+        _field_report(d, field, out)
+
+
+def _field_report(d: Dispersion, field: Field, out: TextIO) -> None:
+    ok = d.landed
+    if ok.sum() < 3:
+        return
+    c = field.check(d.east[ok], d.north[ok])
+    out.write(f"\n{field.name}  {field.area / 1e4:,.1f} ha, {len(field.points)} corners")
+    out.write("" if c.pad_inside else "  (the pad is outside the boundary)")
+    out.write("\n")
+    out.write(f"  Inside       {100 * c.inside_fraction:.1f} % of landings\n")
+    if c.distance_95 >= 0.0:
+        out.write(f"  Margin       95 % land at least {c.distance_95:,.0f} m inside the boundary\n")
+    else:
+        out.write(
+            f"  Margin       more than 5 % land outside; the 95th percentile is "
+            f"{-c.distance_95:,.0f} m beyond the boundary\n"
+        )
+    verdict = "fits inside" if c.fits_3_sigma else "crosses the boundary"
+    out.write(f"  3σ ellipse   {verdict}\n")
+    if not c.fits_3_sigma or c.inside_fraction < 0.99:
+        out.write(
+            "  Try          lean the rail into the wind (--tilt 3 --into-wind), a smaller drogue "
+            "(faster descent) or a lower main deployment\n"
+        )
+
+
+def _runs_table(d: Dispersion, out: TextIO, limit: int | None) -> None:
+    """One row per flight, farthest landings first."""
+    order = sorted(
+        d.samples,
+        key=lambda s: -s.landing_distance if math.isfinite(s.landing_distance) else math.inf,
+    )
+    shown = order if limit is None else order[:limit]
+    rows = [
+        [
+            str(s.run),
+            f"{s.apogee:,.0f}",
+            f"{s.apogee_drift:,.0f}",
+            f"{s.landing_distance:,.0f}" if math.isfinite(s.landing_distance) else "–",
+            compass(math.degrees(math.atan2(s.east, s.north)) % 360.0)
+            if math.isfinite(s.east)
+            else "–",
+            f"{s.wind_speed:.1f}",
+            f"{s.wind_direction:.0f}",
+            f"{s.tilt:.1f}",
+            f"{100 * (s.thrust - 1):+.1f}",
+        ]
+        for s in shown
+    ]
+    title = "Every flight" if limit is None else f"The {len(shown)} farthest landings"
+    out.write(f"\n{title}, farthest first\n")
+    _table(
+        [
+            ("Run", ""),
+            ("Apogee", "m"),
+            ("Drift at apogee", "m"),
+            ("Landing", "m"),
+            ("", ""),
+            ("Wind", "m/s"),
+            ("From", "°"),
+            ("Tilt", "°"),
+            ("Impulse", "%"),
+        ],
+        rows,
+        out,
+        left=1,
+    )
+
+
+def _site_json(site: LaunchSite) -> dict[str, object]:
+    """The launch site for the map document, with the wind profile to draw."""
+    wind = site.wind
+    top = max(3000.0, wind.layers[-1][0] if wind.layers else 0.0)
+    heights = [0.0, 10.0, 50.0, 100.0, 250.0, 500.0, 1000.0, 1500.0, 2000.0, 3000.0]
+    heights += [h for h, _, _ in wind.layers if h not in heights]
+    profile = []
+    for h in sorted(x for x in heights if x <= top):
+        e, n, _ = wind.velocity(h)
+        speed = math.hypot(e, n)
+        direction = math.degrees(math.atan2(-e, -n)) % 360.0 if speed > 1e-9 else wind.direction
+        profile.append([round(h, 1), round(speed, 2), round(direction, 1)])
+    return {
+        "rail_length": site.rail_length,
+        "tilt": site.tilt,
+        "heading": site.heading,
+        "altitude": site.altitude,
+        "wind": {
+            "speed": round(wind.speed, 2),
+            "direction": round(wind.direction, 1),
+            "layered": bool(wind.layers),
+            "profile": profile,
+        },
+    }
 
 
 def _cmd_dispersion(args: argparse.Namespace, out: TextIO) -> int:
     try:
         rocket = load_rocket(args.file or example_path("rocket.yaml"))
-        site = LaunchSite(
-            rail_length=args.rail,
-            tilt=args.tilt,
-            heading=args.heading,
-            altitude=args.elevation,
-            wind=Wind(speed=args.wind, direction=args.wind_from),
-        )
+        site = site_from_args(args)
         scatter = Scatter(
             wind_speed=args.wind_scatter,
             wind_direction=args.wind_from_scatter,
@@ -749,6 +876,7 @@ def _cmd_dispersion(args: argparse.Namespace, out: TextIO) -> int:
             drag=args.drag_scatter / 100.0,
             parachute_cd=args.chute_scatter / 100.0,
         )
+        field = load_field(args.field) if args.field else None
     except (FileNotFoundError, RocketFileError, ValueError) as exc:
         return _error(exc)
     if rocket.motor is None:
@@ -789,7 +917,9 @@ def _cmd_dispersion(args: argparse.Namespace, out: TextIO) -> int:
 
     elapsed = time.monotonic() - started
     out.write(f"{len(d.samples):,} flights, seed {d.seed}, {elapsed:.0f} s\n\n")
-    _dispersion_report(d, out)
+    _dispersion_report(d, out, field)
+    if args.table is not None:
+        _runs_table(d, out, None if args.table == 0 else args.table)
 
     if args.output != "none":
         path = Path(args.output) if args.output else default_dispersion_path(args.file, rocket)
@@ -798,6 +928,21 @@ def _cmd_dispersion(args: argparse.Namespace, out: TextIO) -> int:
         except OSError as exc:
             return _error(f"cannot write {path}: {exc.strerror or exc}")
         out.write(f"\nWrote {n:,} flights to {path}\n")
+    if args.map:
+        if d.landed.sum() < 3:
+            return _error("fewer than 3 flights landed; no landing map to write")
+        doc = dispersion_map(
+            d,
+            rocket=f"{rocket.name}  ·  {motor.manufacturer} {motor.designation}",
+            site=_site_json(site),
+            field=field,
+            generator=f"apogee {__version__}",
+        )
+        try:
+            write_dispersion_map(doc, args.map)
+        except OSError as exc:
+            return _error(f"cannot write {args.map}: {exc.strerror or exc}")
+        out.write(f"Wrote the landing map ({len(doc['runs']):,} landings) to {args.map}\n")
     for w in rocket.warnings:
         out.write(f"\nwarning: {w}\n")
     return 0
@@ -808,13 +953,7 @@ def _cmd_airbrakes(args: argparse.Namespace, out: TextIO) -> int:
         rocket = load_rocket(args.file or example_path("kestrel-airbrakes.yaml"))
         if args.target is not None:
             rocket = rocket.with_target(args.target)
-        site = LaunchSite(
-            rail_length=args.rail,
-            tilt=args.tilt,
-            heading=args.heading,
-            altitude=args.elevation,
-            wind=Wind(speed=args.wind, direction=args.wind_from),
-        )
+        site = site_from_args(args)
     except (FileNotFoundError, RocketFileError, ValueError) as exc:
         return _error(exc)
     target = rocket.target_apogee
@@ -924,6 +1063,31 @@ def _cmd_airbrakes(args: argparse.Namespace, out: TextIO) -> int:
     return 0
 
 
+def site_from_args(args: argparse.Namespace) -> LaunchSite:
+    """The launch site from the rail, wind and pad options.
+
+    ``--wind-profile`` replaces ``--wind``/``--wind-from`` with a layered
+    profile; ``--into-wind`` points the rail's lean at where the wind comes
+    from (it needs a ``--tilt``).
+    """
+    if getattr(args, "wind_profile", None):
+        wind = load_wind_profile(args.wind_profile)
+    else:
+        wind = Wind(speed=args.wind, direction=args.wind_from)
+    heading = args.heading
+    if getattr(args, "into_wind", False):
+        if args.tilt == 0.0:
+            raise ValueError("--into-wind leans the rail into the wind; give the angle with --tilt")
+        heading = wind.direction
+    return LaunchSite(
+        rail_length=args.rail,
+        tilt=args.tilt,
+        heading=heading,
+        altitude=args.elevation,
+        wind=wind,
+    )
+
+
 def _add_site_arguments(cmd: argparse.ArgumentParser) -> None:
     """Launch rail, wind and pad options shared by ``simulate`` and ``dispersion``."""
     default = LaunchSite()
@@ -961,6 +1125,17 @@ def _add_site_arguments(cmd: argparse.ArgumentParser) -> None:
         default=270.0,
         metavar="DEG",
         help="compass bearing the wind blows from (default: 270, west)",
+    )
+    cmd.add_argument(
+        "--wind-profile",
+        metavar="CSV",
+        help="layered wind from a file of height, speed, direction rows "
+        "(replaces --wind and --wind-from; see docs/dispersion.md)",
+    )
+    cmd.add_argument(
+        "--into-wind",
+        action="store_true",
+        help="lean the rail (by --tilt) toward where the wind comes from",
     )
     cmd.add_argument(
         "--elevation",
@@ -1165,6 +1340,28 @@ def build_parser() -> argparse.ArgumentParser:
         "--output",
         metavar="CSV",
         help="where to write the flights (default: <rocket>-dispersion.csv here; 'none' to skip)",
+    )
+    dis.add_argument(
+        "--field",
+        metavar="FILE",
+        help="recovery field boundary (CSV east,north or JSON, metres from the pad): "
+        "reports landings inside, the 95 %% distance to the boundary and whether the "
+        "3σ ellipse fits",
+    )
+    dis.add_argument(
+        "--map",
+        metavar="JSON",
+        help="write the landing map (runs, 1/2/3σ ellipses, probability grid, field) "
+        "for the viewer",
+    )
+    dis.add_argument(
+        "--table",
+        type=int,
+        nargs="?",
+        const=10,
+        default=None,
+        metavar="N",
+        help="list the N farthest landings with their apogee and drift (default 10; 0 lists all)",
     )
     dis.set_defaults(handler=_cmd_dispersion)
 

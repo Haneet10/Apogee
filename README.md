@@ -128,7 +128,20 @@ Landing zone  95 % ellipse centred 1,920 m E of the pad
 Recovery      95 % of flights land within 2,721 m of the pad
 ```
 
-Every flight goes to a CSV. Each uncertainty has its own flag (`--wind-scatter 2`, `--impulse-scatter 5`, ...); the defaults and method are in [`docs/dispersion.md`](docs/dispersion.md).
+Every flight goes to a CSV. Each uncertainty has its own flag (`--wind-scatter 2`, `--impulse-scatter 5`, ...). Feed it the winds aloft and your recovery field to see the 1σ, 2σ and 3σ ellipses and whether they fit:
+
+```bash
+apogee dispersion --wind-profile examples/winds-aloft.csv --field examples/sod-farm.csv --map landing.json
+```
+
+```
+Sod farm  1,859.0 ha, 7 corners
+  Inside       94.0 % of landings
+  Margin       more than 5 % land outside; the 95th percentile is 52 m beyond the boundary
+  3σ ellipse   crosses the boundary
+```
+
+The defaults, the layered wind, the probability grid and the map file are in [`docs/dispersion.md`](docs/dispersion.md).
 
 ### Which motor?
 
@@ -206,7 +219,12 @@ Mach         Re  Friction   Fins   Base   Nose  Cd coast  Cd burn     CP
 1.20       70.4     0.272  0.069  0.208  0.040     0.589    0.476  2,043
 ```
 
-A margin under 1 calibre gets a plain warning and a fix (more fin area or nose weight). `apogee stability` follows the margin through the whole flight, with the CG moving as the motor burns and the CP moving with Mach number and angle of attack; method in [`docs/stability.md`](docs/stability.md). Add `finish: smooth_paint` (or `polished`, `unfinished`, ...) to the rocket file to see what a better finish is worth. Method and validation: [`docs/aerodynamics.md`](docs/aerodynamics.md).
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/viewer-stability-dark.png">
+  <img alt="The viewer's stability panel: Kestrel drawn on its side with the CG and CP markers 3.04 calibres apart one second after liftoff, and the static margin plotted from ignition to apogee with the crosswind dip off the rail" src="docs/img/viewer-stability-light.png">
+</picture>
+
+A margin under 1 calibre gets a plain warning and a fix (more fin area or nose weight). `apogee stability` follows the margin through the whole flight, with the CG moving as the motor burns and the CP moving with Mach number and angle of attack; method in [`docs/stability.md`](docs/stability.md). The [viewer](https://haneet10.github.io/Apogee/) plays it back alongside the flight, as above. Add `finish: smooth_paint` (or `polished`, `unfinished`, ...) to the rocket file to see what a better finish is worth. Method and validation: [`docs/aerodynamics.md`](docs/aerodynamics.md).
 
 ### From Python
 
@@ -277,7 +295,7 @@ air.density                # 1.0581 kg/m³
 - Flight viewer: ES modules with three.js (vendored, no build step) for the 3D view and 2D canvases for the plots, falling back to a hand-written orthographic line drawing where WebGL is missing, fed by a versioned JSON playback format. Samples are thinned by phase (0.02 s under thrust, 0.1 s coasting, 0.5 s under canopy) with the event steps always kept, so 8,500 RK4 steps become about 1,000 and linear playback stays within 0.5 m of the solution on the way up (tested). Respects `prefers-reduced-motion` and the system colour scheme. Details: [`docs/viewer.md`](docs/viewer.md)
 - Motor finder: catalogue of certified RASP curves (bundled, `APOGEE_MOTOR_PATH`, `--motor-dir`) with name normalisation and fuzzy suggestions; mount fit by diameter, length and overhang with standard-size adapters; each candidate flown through the full 6-DOF solver in parallel and graded against the NAR HPR Safety Code thrust-to-weight rule, NASA Student Launch's 52 ft/s rail exit and in-flight stability. Curves integrate to their certified impulse within 1 %. Details: [`docs/motors.md`](docs/motors.md)
 - Stability through the flight: static margin from the Mach-dependent Barrowman CP against the burning CG at every step, plus the margin with the flight's own angle of attack (Galejs body lift), max dynamic pressure and a verdict over the rail-exit-to-apogee window. Checked against the aerodynamic model at fixed instants (0.005 cal) and the crosswind velocity triangle at rail exit (0.6°). Details: [`docs/stability.md`](docs/stability.md)
-- Monte Carlo dispersion: seeded, parallel, reproducible for any worker count; landing ellipse from the covariance's eigenvectors and the χ² quantile, tested on known rotated Gaussians (axes within 1 %, coverage within 0.6 %). Method: [`docs/dispersion.md`](docs/dispersion.md)
+- Monte Carlo dispersion: seeded, parallel, reproducible for any worker count; landing ellipse from the covariance's eigenvectors and the χ² quantile, tested on known rotated Gaussians (axes within 1 %, coverage within 0.6 %). Landing-zone map: layered winds aloft (component interpolation, scaled and turned per draw), 1/2/3σ ellipses at their two-dimensional probabilities, a kernel-density landing-probability grid (Scott bandwidth), and a field-boundary check by signed distance. Method: [`docs/dispersion.md`](docs/dispersion.md)
 
 ## Development
 

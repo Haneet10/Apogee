@@ -68,6 +68,7 @@
         <div id="scene-labels" class="scene-labels" aria-hidden="true"></div>
         <div id="hud" class="hud" aria-hidden="true">
           <div class="hud-clock"><span id="hud-t">T+0.0 s</span><span id="hud-phase"></span></div>
+          <div id="hud-stab" class="hud-stab" hidden><span>Margin</span><span id="hud-margin">–</span></div>
           <div id="hud-brakes" class="hud-brakes" hidden>
             <div class="hud-row"><span>Airbrakes</span><span id="hud-brake-pct">0 %</span></div>
             <div class="gauge"><div id="hud-brake-bar" class="gauge-fill"></div></div>
@@ -123,6 +124,38 @@
       <div class="panel-head"><span class="label" id="events-title">Events</span><span class="hint-inline">select to jump</span></div>
       <ol id="events" class="events"></ol>
       <ul id="warnings" class="warnings" hidden></ul>
+    </section>
+    <section id="stability" class="stab" aria-labelledby="stab-title" hidden>
+      <div class="stab-main">
+        <div class="panel-head">
+          <span class="label" id="stab-title">Stability</span>
+          <ul class="legend stab-legend" aria-hidden="true">
+            <li><span class="swatch coast"></span>Static margin</li>
+            <li><span class="swatch boost"></span>With angle of attack</li>
+          </ul>
+        </div>
+        <figure class="stab-station">
+          <canvas aria-hidden="true"></canvas>
+          <figcaption id="stab-station-caption" class="sr-only"></figcaption>
+        </figure>
+        <div class="stab-plot" role="img" aria-labelledby="stab-plot-caption">
+          <canvas class="base"></canvas><canvas class="over"></canvas>
+        </div>
+        <p id="stab-plot-caption" class="caption stab-caption"></p>
+      </div>
+      <aside class="stab-side" aria-label="Stability summary">
+        <div class="panel-head">
+          <span class="label">Margin now</span>
+          <span id="stab-verdict" class="verdict"></span>
+        </div>
+        <dl class="readouts stab-now">
+          <div><dt>Static margin</dt><dd><span id="s-margin" class="num">–</span><span class="unit">cal</span></dd></div>
+          <div><dt>CG from nose</dt><dd><span id="s-cg" class="num">–</span><span class="unit">mm</span></dd></div>
+          <div><dt>CP from nose</dt><dd><span id="s-cp" class="num">–</span><span class="unit">mm</span></dd></div>
+        </dl>
+        <dl id="stab-facts" class="facts"></dl>
+        <p id="stab-crosswind" class="crosswind" hidden></p>
+      </aside>
     </section>
   </main>
 

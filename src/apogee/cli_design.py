@@ -26,7 +26,7 @@ from typing import TextIO
 import numpy as np
 
 from apogee import cli
-from apogee.environment import LaunchSite, Wind
+from apogee.environment import LaunchSite
 from apogee.flight import FlightError, simulate
 from apogee.motors import CatalogEntry, MotorCatalog, MotorNotFoundError, resolve_motor
 from apogee.pick import MIN_RAIL_EXIT_SPEED, PickResult, pick_motors
@@ -43,13 +43,7 @@ def _catalog(args: argparse.Namespace) -> MotorCatalog:
 
 
 def _site(args: argparse.Namespace) -> LaunchSite:
-    return LaunchSite(
-        rail_length=args.rail,
-        tilt=args.tilt,
-        heading=args.heading,
-        altitude=args.elevation,
-        wind=Wind(speed=args.wind, direction=args.wind_from),
-    )
+    return cli.site_from_args(args)
 
 
 def _diameter(text: str) -> float:

@@ -169,7 +169,10 @@ export class Attitude {
 
     // CG and CP marks stay upright, placed along the tilted axis
     const along = (x) => [cx - Math.sin(tilt) * (x - cg) * scale, cy + Math.cos(tilt) * (x - cg) * scale];
-    const g = along(o.cg_liftoff), p = along(o.cp);
+    // CG and CP from the stability series where the file has one: the CG walks
+    // forward as the propellant burns and the CP moves with Mach number
+    const sn = st ? this.flight.stabilityAt(st.t) : null;
+    const g = along(sn ? sn.cg : o.cg_liftoff), p = along(sn ? sn.cp : o.cp);
     this._cgMark(ctx, P, g[0], g[1]);
     this._cpMark(ctx, P, p[0], p[1]);
     ctx.font = `500 10.5px ${this.palette.mono}`;

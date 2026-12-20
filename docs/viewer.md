@@ -21,9 +21,10 @@ with the File API; nothing is uploaded.
 | HUD | Mission time and phase over the scene; for airbrake flights a panel gauge, the flight computer's predicted apogee and the target |
 | Flight computer | Predicted apogee, airbrake extension, target and the learned drag correction at the playback time (airbrake flights only) |
 | Telemetry | Altitude, speed, Mach, acceleration and downrange distance at the playback time |
-| Attitude | The rocket's real outline (nose profile, body sections, fins) tilted to its pitch from vertical, with CG and CP marked; a canopy once a parachute is open |
+| Attitude | The rocket's real outline (nose profile, body sections, fins) tilted to its pitch from vertical, with the CG and CP where they are at that moment; a canopy once a parachute is open |
 | Flight data | Altitude, speed, acceleration (and airbrake extension, for airbrake flights) against time. **Auto** shows the ascent, then eases out to the whole flight after apogee; **Ascent** and **Whole flight** pin either range. Drag across a plot to scrub |
 | Events | Every event with its time and altitude; select one to jump to it |
+| Stability | A station diagram of the airframe on its side with a metre ruler: the CG marker walks forward from its loaded position (a hairline shows how far) as the propellant burns, the CP moves with Mach number, a dashed ghost ring shows where the angle of attack pulls the CP, and a dimension line gives the margin in calibres. Below it, static margin against time from ignition to apogee, with the margin at the flight's own angle of attack in the signal colour, the marginal band under 1 cal tinted, the 3 cal overstable line, rail exit, burnout and max q marked, the lowest margin labelled, and the time outside the window that counts shaded. Drag across it to scrub. Beside it: the verdict, the margin, CG and CP now, the margin off the rail, lowest, at burnout and at max q, and a plain-English note on the crosswind moment off the rail. The HUD shows the margin too. Files written before Apogee 0.2 have no stability data and the panel stays hidden |
 
 Controls: drag the 3D view to orbit, scroll or pinch to zoom, double-click (or `R`) to reset, `C` to cycle the cameras.
 `Space` plays and pauses, `←` `→` step 1 s (`Shift` for 10 s), `,` `.` jump between events,

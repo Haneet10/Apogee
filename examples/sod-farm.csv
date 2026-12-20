@@ -1,0 +1,11 @@
+# Recovery field for `apogee dispersion --field`: corners in metres east and
+# north of the pad, in order around the boundary. An example sod farm that runs
+# east and south-east of the pad, the way the winds aloft push Kestrel.
+east_m, north_m
+-400, -1200
+1500, -2700
+4300, -2900
+5300, -1500
+5000, 600
+2600, 1300
+200, 1000

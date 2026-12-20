@@ -1,0 +1,12 @@
+# A layered wind for `apogee dispersion --wind-profile`: a light westerly at the
+# pad that strengthens and veers aloft, the shape of a typical spring winds-aloft
+# forecast. Heights are above the pad; direction is where the wind blows FROM.
+height_m, speed_m_s, direction_deg
+10,    4.0, 260
+100,   5.5, 265
+300,   7.0, 270
+600,   8.5, 275
+1000,  10.0, 282
+2000,  12.5, 290
+3000,  14.0, 295
+5000,  16.0, 300

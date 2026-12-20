@@ -5,6 +5,7 @@ import { Charts } from "./charts.js";
 import { FlightFileError, parseFlight, phaseKind, phaseLabel, shortEventName } from "./flight.js";
 import { fmt, missionTime } from "./format.js";
 import { compass, Scene } from "./scene.js";
+import { Stability, stabilityFacts, VERDICTS } from "./stability.js";
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const $ = (sel) => document.querySelector(sel);
@@ -43,7 +44,8 @@ function applyTheme(theme) {
   if (theme) document.documentElement.dataset.theme = theme;
   else delete document.documentElement.dataset.theme;
   palette.refresh();
-  for (const view of [scene, attitude]) view.dirty = true;
+  for (const view of [scene, attitude, stability]) view.dirty = true;
+  stability.baseDirty = stability.overDirty = true;
   charts.baseDirty = charts.overDirty = true;
   wake();
 }
@@ -109,6 +111,12 @@ const charts = new Charts($("#charts"), palette, {
   onScrub: (on) => setScrubbing(on),
 });
 
+const stability = new Stability($("#stability"), palette, {
+  reducedMotion,
+  onSeek: (t) => seek(t),
+  onScrub: (on) => setScrubbing(on),
+});
+
 // --- Loading ----------------------------------------------------------------
 
 function loadFlight(doc, { autoplay }) {
@@ -117,6 +125,7 @@ function loadFlight(doc, { autoplay }) {
   scene.setFlight(flight);
   attitude.setFlight(flight);
   charts.setFlight(flight);
+  stability.setFlight(flight);
   renderStatic(flight);
   hideError();
   const start = reducedMotion || !autoplay ? flight.apogeeTime : 0;
@@ -271,12 +280,37 @@ function renderStatic(f) {
     $("#r-target").textContent = fmt(ab.target, 0);
     $("#hud-target").textContent = `${fmt(ab.target, 0)} m`;
   }
+  renderStability(f);
   $("#warnings").innerHTML = f.warnings.map((w) => `<li>${w}</li>`).join("");
   $("#warnings").hidden = !f.warnings.length;
   $("#scene").setAttribute(
     "aria-label",
     `3D trajectory of ${r.name}: up to ${fmt(s.apogee, 0)} m, landing ${fmt(s.landing_distance, 0)} m ${compass(s.landing_bearing)} of the pad. Drag to orbit, scroll or pinch to zoom, double-click to reset.`
   );
+}
+
+function renderStability(f) {
+  const st = f.stability;
+  $("#hud-stab").hidden = !st;
+  if (!st) return;
+  const verdict = $("#stab-verdict");
+  verdict.textContent = VERDICTS[st.verdict] || st.verdict;
+  verdict.dataset.word = st.verdict;
+  const { facts, crosswind } = stabilityFacts(st, f.site);
+  $("#stab-facts").innerHTML = facts
+    .map(([label, value, note]) => `<div><dt>${label}</dt><dd>${value}</dd><dd class="note">${note}</dd></div>`)
+    .join("");
+  const cw = $("#stab-crosswind");
+  cw.hidden = !crosswind;
+  if (crosswind) {
+    cw.innerHTML = `<strong>Crosswind off the rail.</strong> ${crosswind.text}`;
+  }
+  const notes = st.notes.length ? ` ${st.notes.map((n) => n.charAt(0).toUpperCase() + n.slice(1)).join(". ")}.` : "";
+  const [w0, w1] = st.window;
+  $("#stab-plot-caption").textContent =
+    `Static margin from ignition to apogee, ${fmt(st.minimum.margin, 2)} to ${fmt(Math.max(...st.margin), 2)} calibres ` +
+    `in the window that counts (${fmt(w0, 2)} s to ${fmt(w1, 1)} s, shaded outside). ${VERDICTS[st.verdict] || st.verdict}.${notes} ` +
+    "Select the plot to jump to a time.";
 }
 
 // --- Clock ------------------------------------------------------------------
@@ -288,6 +322,7 @@ function seek(t, { force = false } = {}) {
   const st = f.sample(app.time);
   scene.setState(st);
   attitude.setState(st);
+  stability.setTime(app.time);
   if (force) app.textClock = Infinity;
   wake();
 }
@@ -347,6 +382,18 @@ function updateText() {
     $("#hud-pred").textContent = pred === "–" ? pred : `${pred} m`;
   }
   charts.updateValues();
+  const sn = f.stabilityAt(app.time);
+  if (sn) {
+    const margin = sn.tracked ? fmt(sn.margin, 2) : "–";
+    $("#s-margin").textContent = margin;
+    $("#s-margin").classList.toggle("low", sn.tracked && sn.margin < 1);
+    $("#s-cg").textContent = fmt(sn.cg * 1000, 0);
+    $("#s-cp").textContent = fmt(sn.cp * 1000, 0);
+    $("#hud-margin").textContent = sn.tracked ? `${margin} cal` : "–";
+    $("#stab-station-caption").textContent = sn.tracked
+      ? `CG ${fmt(sn.cg * 1000, 0)} mm and CP ${fmt(sn.cp * 1000, 0)} mm aft of the nose tip, a margin of ${margin} calibres.`
+      : "After apogee the margin is not tracked.";
+  }
 
   const scrub = $("#scrub");
   scrub.setAttribute("aria-valuenow", app.time.toFixed(1));
@@ -395,10 +442,12 @@ function loop(now) {
   let busy = app.playing;
   busy = scene.tick(dt) || busy;
   busy = attitude.tick(dt) || busy;
+  busy = stability.tick(dt) || busy;
   if (f) busy = charts.tick(dt, app.time) || busy;
   scene.draw();
   attitude.draw();
   charts.draw();
+  stability.draw();
   if (f) {
     updateThumb();
     updateGauge();

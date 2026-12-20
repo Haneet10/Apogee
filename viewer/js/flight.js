@@ -69,6 +69,7 @@ export class Flight {
     this.airbrakes = doc.airbrakes && Array.isArray(s.airbrakes) && s.airbrakes.length === this.n
       ? doc.airbrakes
       : null;
+    this.stability = parseStability(doc.stability);
     if (this.airbrakes) {
       this.brake = Float64Array.from(s.airbrakes);
       this.brake_pct = this.brake.map((v) => 100 * v);
@@ -93,6 +94,39 @@ export class Flight {
     }
     if (fc.t[hi] <= time) lo = hi;
     return { predicted: fc.predicted[lo], command: fc.command[lo], drag: fc.drag[lo] };
+  }
+
+  /**
+   * CG, CP and margin at ``time`` from the file's stability series (ignition to
+   * apogee), interpolated; null when the file has none. After apogee the last
+   * sample is held and ``tracked`` is false.
+   */
+  stabilityAt(time) {
+    const s = this.stability;
+    if (!s) return null;
+    const n = s.t.length;
+    const tracked = time <= s.t[n - 1] + 1e-6;
+    let i = 0, f = 0;
+    if (time >= s.t[n - 1]) { i = n - 2; f = 1; }
+    else if (time > s.t[0]) {
+      let lo = 0, hi = n - 1;
+      while (hi - lo > 1) {
+        const mid = (lo + hi) >> 1;
+        if (s.t[mid] <= time) lo = mid; else hi = mid;
+      }
+      i = lo;
+      f = (time - s.t[i]) / (s.t[i + 1] - s.t[i] || 1);
+    }
+    const lerp = (a) => a[i] + (a[i + 1] - a[i]) * f;
+    return {
+      cg: lerp(s.cg),
+      cp: lerp(s.cp),
+      margin: lerp(s.margin),
+      marginAoa: lerp(s.margin_aoa),
+      alpha: lerp(s.alpha),
+      inWindow: time >= s.window[0] - 1e-6 && time <= s.window[1] + 1e-6,
+      tracked,
+    };
   }
 
   /** Index i with t[i] <= time < t[i+1], clamped to the series. */
@@ -144,6 +178,28 @@ export class Flight {
       brake: this.brake ? lerp(this.brake) : 0,
     };
   }
+}
+
+const STABILITY_SERIES = ["t", "cg", "cp", "margin", "margin_aoa", "alpha"];
+
+/**
+ * The optional ``stability`` block (Apogee 0.2+): typed arrays plus the summary.
+ * Files from older versions, or with a malformed block, get null and the
+ * viewer simply leaves the stability panel out.
+ */
+export function parseStability(block) {
+  if (!block || typeof block !== "object") return null;
+  const n = Array.isArray(block.t) ? block.t.length : 0;
+  if (n < 2) return null;
+  for (const key of STABILITY_SERIES) {
+    if (!Array.isArray(block[key]) || block[key].length !== n) return null;
+    if (!block[key].every((v) => typeof v === "number" && Number.isFinite(v))) return null;
+  }
+  const out = { ...block };
+  for (const key of STABILITY_SERIES) out[key] = Float64Array.from(block[key]);
+  out.window = Array.isArray(block.window) && block.window.length === 2 ? block.window : [out.t[0], out.t[n - 1]];
+  out.notes = Array.isArray(block.notes) ? block.notes : [];
+  return out;
 }
 
 /** Check a parsed JSON document and wrap it, with errors that say what to fix. */

@@ -239,7 +239,7 @@ def test_dispersion_csv(kestrel, tmp_path):
     assert d.write_csv(buf) == 3
     lines = buf.getvalue().splitlines()
     assert lines[0].startswith("run,wind_speed,wind_direction")
-    assert lines[0].endswith("east,north,landing_speed")
+    assert lines[0].endswith("east,north,landing_speed,apogee_east,apogee_north,flight_time")
     assert len(lines) == 4
     path = tmp_path / "d.csv"
     d.write_csv(path)

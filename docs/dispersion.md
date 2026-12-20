@@ -54,7 +54,12 @@ Launch conditions take the same flags as `apogee simulate` (`--rail`, `--tilt`, 
 | `--chute-scatter` | 5 % | parachute drag coefficients |
 | `--workers N` | CPU count, up to 8 | parallel processes |
 | `--dt S` | 0.02 | 6-DOF time step |
-| `-o CSV` | `<rocket>-dispersion.csv` | one row per flight: every input, then apogee, speeds and landing point; `none` to skip |
+| `-o CSV` | `<rocket>-dispersion.csv` | one row per flight: every input, then apogee, speeds, landing point and where it was at apogee; `none` to skip |
+| `--wind-profile CSV` | | a layered wind (height, speed, direction rows) instead of `--wind`/`--wind-from`; the scatter scales and turns the whole profile |
+| `--into-wind` | | lean the rail by `--tilt` toward where the wind comes from |
+| `--field FILE` | | recovery field boundary; adds the field check below |
+| `--map JSON` | | write the landing map for the viewer (every run, 1/2/3σ ellipses, probability grid, wind profile, field) |
+| `--table [N]` | 10 | list the N farthest landings with apogee, drift at apogee and the inputs that sent them there (`0` lists every run) |
 
 Set any scatter to 0 to hold that input fixed, for example `--wind-scatter 0 --wind-from-scatter 0` to see what the build tolerances alone do.
 
@@ -70,6 +75,68 @@ d.apogee            # NumPy array, one apogee per flight [m]
 d.ellipse(0.95)     # centre, semi-axes and bearing of the landing ellipse
 d.radius(0.95)      # recovery radius around the pad [m]
 d.write_csv("dispersion.csv")
+```
+
+## The landing-zone map
+
+A single wind at 10 m understates drift: the wind aloft is usually stronger and turns with height, and the rocket spends most of its descent up there. Give Apogee the profile, the field, and ask for the map:
+
+```bash
+apogee dispersion --wind-profile examples/winds-aloft.csv --field examples/sod-farm.csv \
+                  --runs 200 --map landing.json --table 5
+```
+
+```
+Kestrel  ·  CTI M1670-BS
+5 m rail, vertical  ·  wind profile, 8 layers: 4.0 m/s from W at 10 m, 16.0 m/s from NW at 5,000 m  ·  pad at sea level
+...
+Ellipse  Expected  Length  Width  Axis  Holds
+              [%]     [m]    [m]   [°]    [%]
+───────  ────────  ──────  ─────  ────  ─────
+1σ           39.3   1,723  1,391     8     39
+2σ           86.5   3,445  2,782     8     85
+3σ           98.9   5,168  4,173     8     98
+
+Sod farm  1,859.0 ha, 7 corners
+  Inside       94.0 % of landings
+  Margin       more than 5 % land outside; the 95th percentile is 52 m beyond the boundary
+  3σ ellipse   crosses the boundary
+  Try          lean the rail into the wind (--tilt 3 --into-wind), a smaller drogue (faster descent) or a lower main deployment
+```
+
+**Wind profile.** A CSV of layers, heights above the pad, direction the wind blows *from*; units can be metres or feet (`height_ft`) and m/s or knots (`speed_kt`), so a winds-aloft forecast goes in as it is printed:
+
+```
+height_m, speed_m_s, direction_deg
+10,    4.0, 260
+1000,  10.0, 282
+5000,  16.0, 300
+```
+
+Between layers Apogee interpolates the east and north components, so the wind veers smoothly (350° to 10° turns through north, not the long way round). Above the top layer the top wind holds; below the lowest it falls to calm at the ground by the same 1/7 power law as the plain `--wind`. In a Monte Carlo run each draw scales the whole profile by its wind-speed draw and turns it by its direction draw, so the shape of the forecast is kept.
+
+**Leaning into the wind.** `--tilt 3 --into-wind` leans the rail 3° toward where the wind comes from. The rocket weathercocks into the wind anyway, so a small upwind lean mostly trades a little apogee for less drift. For Kestrel in a 4 m/s west wind it brings the landing centre from 2,005 m to 1,585 m east.
+
+**Sigma ellipses.** In two dimensions the k-sigma ellipse (Mahalanobis radius k) holds 1 − exp(−k²/2) of a normal scatter: **39.3 % at 1σ, 86.5 % at 2σ, 98.9 % at 3σ**, not the 68/95/99.7 % of one dimension. The table prints both what each ellipse should hold and what it actually holds of the simulated landings, a direct check on the normal assumption.
+
+**Probability grid.** The map holds the probability of landing in each square cell, from a Gaussian kernel density estimate of the landings with Scott's bandwidth matrix H = n^(−1/3) Σ (D. W. Scott, *Multivariate Density Estimation*, 2nd ed., 2015, §6.3), integrated over each cell with a 3 × 3 midpoint rule. The cell size is picked so about 48 cells span the scatter, rounded to 1, 2 or 5 × 10ⁿ m.
+
+**Field check.** The boundary is a polygon of corners in metres east and north of the pad: a CSV with `east, north` columns, or JSON `{"name": ..., "boundary": [[east, north], ...]}`. Every landing gets a signed distance to the boundary (positive inside; even-odd ray casting for inside, nearest segment for the distance). The report gives the share inside, the distance 95 % of landings keep from the edge (the 5th percentile of signed distance; negative when more than 5 % land outside), and whether the whole 3σ ellipse fits.
+
+**Map file.** `--map` writes JSON with `format: "apogee-dispersion"`: the rocket and site (with the wind profile sampled from the ground to 3 km or the top layer), seed and scatter, the nominal landing, percentile statistics for apogee, landing distance, drift at apogee and landing speed, the three ellipses (with the share each holds), the grid (`east0`, `north0`, `cell`, `rows`, `cols`, `p` row by row from the south), every run's inputs and results, and the field with its check. About 35 kB for 200 runs.
+
+From Python:
+
+```python
+from apogee.environment import load_wind_profile
+from apogee.landing import dispersion_map, landing_grid, load_field, sigma_ellipses
+
+site = LaunchSite(wind=load_wind_profile("examples/winds-aloft.csv"))
+d = monte_carlo(kestrel, site, runs=200)
+ok = d.landed
+one, two, three = sigma_ellipses(d.east[ok], d.north[ok])
+check = load_field("examples/sod-farm.csv").check(d.east[ok], d.north[ok])
+check.inside_fraction, check.distance_95, check.fits_3_sigma
 ```
 
 ## For engineers
@@ -95,4 +162,11 @@ d.write_csv("dispersion.csv")
 | Same seed, 1 or 2 worker processes | identical flights |
 | More drag, less apogee; less drag, more | holds |
 
-Tests: [`tests/test_montecarlo.py`](../tests/test_montecarlo.py).
+| Sigma ellipses on 40,000 points from a correlated Gaussian | each holds its 1 − exp(−k²/2) share within 1 % |
+| Probability grid on 3,000 points from a known normal, 25 m cells | sums to 1 within 1 %; mean within 10 m; peak cell within −20 %/+5 % of the exact density (the kernel widens it slightly) |
+| Wind profile, 350° to 10° | interpolates through north |
+| One layer at 1,000 m against the plain power-law wind | identical below the layer |
+| Field distances on a square and an L-shaped field | exact to the metre; concave corner handled |
+| Example winds aloft against the same surface wind alone | drifts more than 30 % further |
+
+Tests: [`tests/test_montecarlo.py`](../tests/test_montecarlo.py), [`tests/test_landing.py`](../tests/test_landing.py).

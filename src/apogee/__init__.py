@@ -19,6 +19,8 @@ The package is built up in layers. Available today:
 * :mod:`apogee.stability`: static margin through the whole flight.
 * :mod:`apogee.montecarlo`: scattered flights and the landing zone
   (:func:`monte_carlo`).
+* :mod:`apogee.landing`: sigma ellipses, the landing-probability grid and
+  the recovery-field check behind ``apogee dispersion --map``.
 """
 
 from apogee.aero import Aerodynamics, DragBreakdown
@@ -35,7 +37,7 @@ from apogee.pick import pick_motors
 from apogee.rocket import Rocket, RocketFileError, load_rocket
 from apogee.stability import stability_history
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "Aerodynamics",

@@ -51,3 +51,27 @@ jobs:
           apogee stability --wind 6 --dt 0.05 --csv stability.csv
           test "$(wc -l < stability.csv)" -gt 100
           test "$(wc -l < dispersion.csv)" -eq 9
+          apogee dispersion --wind-profile examples/winds-aloft.csv --field examples/sod-farm.csv --runs 6 --dt 0.05 -o none --map landing.json --table 3
+          python -c "import json; d = json.load(open('landing.json')); assert d['format'] == 'apogee-dispersion' and len(d['ellipses']) == 3"
+          apogee simulate --wind 4 --tilt 3 --into-wind --dt 0.05 -o none
+
+  viewer:
+    name: Viewer unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install .
+      - name: Fly an example flight for the file test
+        run: |
+          mkdir -p viewer/flights
+          apogee simulate --wind 4 --dt 0.05 -o none --json viewer/flights/kestrel.json
+      - name: Test
+        run: node --test tests/viewer/*.test.mjs

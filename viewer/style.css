@@ -180,7 +180,8 @@ a:hover { text-decoration-color: currentColor; }
   grid-template-columns: minmax(0, 1fr) 340px;
   grid-template-areas:
     "view  telemetry"
-    "plots events";
+    "plots events"
+    "stab  stab";
 }
 .view { grid-area: view; margin: 0; position: relative; border-right: 1px solid var(--rule); display: flex; flex-direction: column; }
 .telemetry { grid-area: telemetry; display: flex; flex-direction: column; }
@@ -275,6 +276,55 @@ a:hover { text-decoration-color: currentColor; }
 .hint-inline { text-transform: none; letter-spacing: 0.02em; }
 .warnings { margin: 0; padding: 10px 20px 16px 36px; font-size: 13px; color: var(--ink-2); border-top: 1px solid var(--rule); }
 
+/* --- Stability ------------------------------------------------------------- */
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.stab {
+  grid-area: stab;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  border-top: 1px solid var(--ink);
+}
+.stab[hidden] { display: none; }
+.stab-main { border-right: 1px solid var(--rule); min-width: 0; }
+.stab-legend { margin-left: auto; }
+.stab-legend .swatch.coast { height: 2px; }
+.stab-station { position: relative; margin: 0; height: 176px; border-bottom: 1px solid var(--rule); }
+.stab-station canvas, .stab-plot canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.stab-plot { position: relative; height: 196px; margin: 4px calc(var(--gutter) - 24px) 0 calc(var(--gutter) - 24px); cursor: ew-resize; touch-action: pan-y; }
+.stab-caption { padding: 4px var(--gutter) 16px; }
+.stab-side .panel-head { padding-inline: 20px; }
+.verdict {
+  font: 500 11px/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase;
+  padding: 5px 8px 4px; border: 1px solid currentColor; border-radius: 2px;
+  color: var(--main);
+}
+.verdict[data-word="marginal"], .verdict[data-word="unstable"] { color: var(--boost); }
+.verdict[data-word="overstable"] { color: var(--drogue); }
+.stab-now > div:first-child .num { font-size: 34px; }
+.stab-now .num { transition: color 300ms var(--ease); }
+.stab-now .num.low { color: var(--boost); }
+.facts { margin: 0; padding: 8px 0; }
+.facts > div { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 7px 20px; }
+.facts dt { align-self: baseline; }
+.facts dd { margin: 0; font: 500 13px/1.3 var(--mono); text-align: right; }
+.facts dd.note { grid-column: 1 / -1; text-align: left; text-transform: none; letter-spacing: 0.02em; color: var(--ink-3); font-weight: 400; }
+.crosswind {
+  margin: 4px 20px 20px; padding: 10px 12px 11px 14px;
+  font-size: 13px; line-height: 1.5; color: var(--ink-2);
+  border-left: 2px solid var(--boost); background: var(--bg-raise);
+}
+.crosswind[hidden] { display: none; }
+.crosswind strong { color: var(--ink); font-weight: 500; }
+
+.hud-stab { display: flex; gap: 10px; align-items: baseline; }
+.hud-stab[hidden] { display: none; }
+.hud-stab span:first-child { color: rgba(255, 255, 255, 0.7); }
+#hud-margin { font-variant-numeric: tabular-nums; color: #fff; }
+
 /* --- Transport -------------------------------------------------------------- */
 
 .transport {
@@ -366,7 +416,7 @@ kbd {
 @media (max-width: 960px) {
   .stage {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "view" "telemetry" "plots" "events";
+    grid-template-areas: "view" "telemetry" "plots" "events" "stab";
   }
   .view, .plots { border-right: 0; }
   .telemetry { border-top: 1px solid var(--rule); display: grid; grid-template-columns: 1fr 1fr; }
@@ -377,6 +427,14 @@ kbd {
   .readouts > div { padding-inline: var(--gutter); }
   .foot { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .foot-col:first-child { grid-column: 1 / -1; }
+  .stab { grid-template-columns: minmax(0, 1fr); }
+  .stab-main { border-right: 0; }
+  .stab-side { border-top: 1px solid var(--rule); display: grid; grid-template-columns: 1fr 1fr; align-content: start; }
+  .stab-side > .panel-head, .stab-side > .crosswind { grid-column: 1 / -1; }
+  .stab-side .panel-head { padding-inline: var(--gutter); }
+  .stab-side .readouts { border-right: 1px solid var(--rule); }
+  .facts > div { padding-inline: var(--gutter) 20px; }
+  .crosswind { margin-inline: var(--gutter); }
 }
 
 /* --- Cinematic view overlays -------------------------------------------------- */
@@ -468,6 +526,12 @@ body:not(.cinema) .hud { display: none; }
   .chart-plot { height: 112px; }
   .chart:last-child .chart-plot { height: 130px; }
   .foot { grid-template-columns: minmax(0, 1fr); gap: 26px; }
+  .stab-legend { order: 3; width: 100%; padding-bottom: 2px; }
+  .stab-station { height: 120px; }
+  .stab-plot { height: 172px; margin-inline: 0; }
+  .stab-side { display: block; }
+  .stab-side .readouts { border-right: 0; }
+  .facts > div { padding-inline: var(--gutter); }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -50,7 +50,7 @@ from typing import TextIO
 import numpy as np
 from numpy.typing import NDArray
 
-from apogee.environment import LaunchSite, Wind
+from apogee.environment import LaunchSite
 from apogee.flight import simulate
 from apogee.rocket import Rocket
 
@@ -122,7 +122,8 @@ class Sample:
     Inputs are absolute (wind speed [m/s], directions and angles [degrees]) or
     multipliers (``dry_mass``, ``thrust``, ``drag``, ``parachute_cd``). Results
     are in metres and metres per second; ``east`` and ``north`` are the
-    landing point relative to the pad.
+    landing point relative to the pad, ``apogee_east`` and ``apogee_north``
+    where the rocket was at apogee.
     """
 
     run: int
@@ -141,6 +142,14 @@ class Sample:
     east: float = math.nan
     north: float = math.nan
     landing_speed: float = math.nan
+    apogee_east: float = math.nan
+    apogee_north: float = math.nan
+    flight_time: float = math.nan
+
+    @property
+    def apogee_drift(self) -> float:
+        """How far downrange the rocket was at apogee [m] (weathercocking and wind)."""
+        return math.hypot(self.apogee_east, self.apogee_north)
 
     @property
     def landing_distance(self) -> float:
@@ -349,12 +358,8 @@ def _fly(args: _Job) -> Sample:
         parachute_cd=s.parachute_cd,
         airbrake_cd=s.airbrake_cd,
     )
-    wind = Wind(
-        speed=s.wind_speed,
-        direction=s.wind_direction,
-        reference_height=site.wind.reference_height,
-        exponent=site.wind.exponent,
-    )
+    # a layered profile keeps its shape, scaled and turned to this draw
+    wind = site.wind.scaled(s.wind_speed, s.wind_direction)
     here = LaunchSite(
         rail_length=site.rail_length,
         tilt=s.tilt,
@@ -364,6 +369,10 @@ def _fly(args: _Job) -> Sample:
     )
     flight = simulate(flown, here, dt=dt, descent_dt=descent_dt, airbrakes=airbrakes, seed=s.run)
     landing = flight.landing
+    top = flight.event("Apogee")
+    a_east = a_north = math.nan
+    if top is not None:
+        a_east, a_north = float(top.position[0]), float(top.position[1])
     east = north = speed = math.nan
     if landing is not None:
         east, north = float(landing.position[0]), float(landing.position[1])
@@ -377,6 +386,9 @@ def _fly(args: _Job) -> Sample:
             "east": east,
             "north": north,
             "landing_speed": speed,
+            "apogee_east": a_east,
+            "apogee_north": a_north,
+            "flight_time": flight.flight_time,
         }
     )
 

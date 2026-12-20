@@ -92,6 +92,21 @@ def test_load_wind_profile_reads_units_and_comments(tmp_path):
     assert w.direction == pytest.approx(180, abs=0.5)
 
 
+@pytest.mark.parametrize(
+    "header",
+    [
+        "height_m, wind_speed, wind_from",
+        "z, wind speed [m/s], wind_from_deg",
+        "altitude (m), v, bearing",
+    ],
+)
+def test_load_wind_profile_reads_multi_word_column_names(tmp_path, header):
+    p = tmp_path / "w.csv"
+    p.write_text(f"{header}\n10, 4, 270\n500, 8, 280\n")
+    w = load_wind_profile(p)
+    assert w.layers == ((10.0, 4.0, 270.0), (500.0, 8.0, 280.0))
+
+
 def test_load_wind_profile_explains_problems(tmp_path):
     p = tmp_path / "w.csv"
     p.write_text("height, speed\n10, 4\n")

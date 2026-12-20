@@ -192,6 +192,22 @@ _COLUMNS = {
 }
 
 
+def _column_key(name: str) -> str | None:
+    """Which profile column a header names, ignoring a trailing unit.
+
+    The longest leading run of ``_``-separated words that is a known name
+    wins, so ``wind_from_deg`` is a direction and ``wind_speed`` a speed,
+    while ``speed_m_s`` and ``speed [m/s]`` still read as a speed.
+    """
+    words = [w for w in name.replace("[", "_").replace("(", "_").replace(" ", "_").split("_") if w]
+    for k in range(len(words), 0, -1):
+        candidate = "_".join(words[:k])
+        for key, names in _COLUMNS.items():
+            if candidate in names:
+                return key
+    return None
+
+
 def load_wind_profile(path: str | Path, *, exponent: float = 1.0 / 7.0) -> Wind:
     """Read a layered wind from a CSV file.
 
@@ -225,14 +241,13 @@ def load_wind_profile(path: str | Path, *, exponent: float = 1.0 / 7.0) -> Wind:
     where: dict[str, int] = {}
     scale = {"height": 1.0, "speed": 1.0}
     for i, name in enumerate(header):
-        base = name.replace("[", "_").replace("(", "_").split("_")[0].strip()
-        for key, names in _COLUMNS.items():
-            if base in names and key not in where:
-                where[key] = i
-                if key == "height" and ("ft" in name or "feet" in name):
-                    scale["height"] = 0.3048
-                if key == "speed" and ("kt" in name or "knot" in name):
-                    scale["speed"] = 1852.0 / 3600.0
+        key = _column_key(name)
+        if key is not None and key not in where:
+            where[key] = i
+            if key == "height" and ("ft" in name or "feet" in name):
+                scale["height"] = 0.3048
+            if key == "speed" and ("kt" in name or "knot" in name):
+                scale["speed"] = 1852.0 / 3600.0
     missing = [k for k in _COLUMNS if k not in where]
     if missing:
         raise WindProfileError(

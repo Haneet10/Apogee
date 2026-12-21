@@ -33,9 +33,27 @@ def test_common_alternate_spellings(value, si):
     assert parse(value) == pytest.approx(si)
 
 
+@pytest.mark.parametrize(
+    ("value", "si"),
+    [("3 inches", 0.0762), ("1 inch", 0.0254), ("2 feet", 0.6096), ("1 foot", 0.3048)],
+)
+def test_spelled_out_lengths(value, si):
+    assert parse_length(value) == pytest.approx(si)
+
+
+@pytest.mark.parametrize(
+    ("value", "si"),
+    [("250 grams", 0.25), ("1 pound", 0.45359237), ("4 ounces", 0.1133980925)],
+)
+def test_spelled_out_masses(value, si):
+    assert parse_mass(value) == pytest.approx(si)
+
+
 def test_aliases_do_not_cross_kinds():
     with pytest.raises(UnitError, match="unknown length unit"):
         parse_length("2 lbs")
+    with pytest.raises(UnitError, match="unknown mass unit"):
+        parse_mass("3 inches")
 
 
 def test_unknown_unit_lists_the_accepted_ones():

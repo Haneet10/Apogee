@@ -30,7 +30,17 @@ UNITS: dict[str, dict[str, float]] = {
 #: Other common spellings, folded into the names above before lookup so error
 #: messages still list one spelling per unit.
 ALIASES: dict[str, str] = {
+    "inch": "in",
+    "inches": "in",
+    "foot": "ft",
+    "feet": "ft",
+    "gram": "g",
+    "grams": "g",
     "lbs": "lb",
+    "pound": "lb",
+    "pounds": "lb",
+    "ounce": "oz",
+    "ounces": "oz",
     "kg/m^3": "kg/m3",
     "g/cm^3": "g/cm3",
     "g/cc": "g/cm3",

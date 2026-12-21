@@ -51,9 +51,11 @@ jobs:
           apogee stability --wind 6 --dt 0.05 --csv stability.csv
           test "$(wc -l < stability.csv)" -gt 100
           test "$(wc -l < dispersion.csv)" -eq 9
-          apogee dispersion --wind-profile examples/winds-aloft.csv --field examples/sod-farm.csv --runs 6 --dt 0.05 -o none --map landing.json --table 3
-          python -c "import json; d = json.load(open('landing.json')); assert d['format'] == 'apogee-dispersion' and len(d['ellipses']) == 3"
+          apogee dispersion --wind-profile examples/winds-aloft.csv --field examples/sod-farm.csv --runs 6 --dt 0.05 -o none --map landing.json --replays replays --table 3
+          python -c "import json; d = json.load(open('landing.json')); assert d['format'] == 'apogee-dispersion' and len(d['ellipses']) == 3 and d['runs'][0]['replay'] == 'replays/run-001.json'"
           apogee simulate --wind 4 --tilt 3 --into-wind --dt 0.05 -o none
+          apogee import examples/kestrel.ork -o kestrel-imported.yaml
+          apogee simulate examples/kestrel.ork --dt 0.05 -o none
 
   viewer:
     name: Viewer unit tests
@@ -73,5 +75,7 @@ jobs:
         run: |
           mkdir -p viewer/flights
           apogee simulate --wind 4 --dt 0.05 -o none --json viewer/flights/kestrel.json
+          apogee dispersion --wind-profile examples/winds-aloft.csv --field examples/sod-farm.csv \
+            --runs 6 --dt 0.05 -o none --map viewer/flights/landing.json --replays viewer/flights/landing
       - name: Test
         run: node --test tests/viewer/*.test.mjs

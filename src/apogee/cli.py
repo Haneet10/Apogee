@@ -12,9 +12,10 @@ Commands
 ``apogee motor [FILE | NAME]``
     Summarise a RASP ``.eng`` thrust curve or a catalogue motor: impulse,
     class check, thrust.
-``apogee motors``, ``apogee pick``, ``apogee stability``
-    The motor catalogue, the motor finder and stability through the flight;
-    see :mod:`apogee.cli_design`.
+``apogee motors``, ``apogee pick``, ``apogee stability``, ``apogee import``
+    The motor catalogue, the motor finder, stability through the flight and
+    OpenRocket import; see :mod:`apogee.cli_design`. Every FILE may also be
+    an OpenRocket ``.ork`` design.
 ``apogee aero [FILE]``
     Barrowman centre of pressure and stability margin through the burn, and
     the drag coefficient by source from Mach 0.1 upwards.
@@ -25,13 +26,15 @@ Commands
 ``apogee dispersion [FILE]``
     Monte Carlo: fly the rocket many times with the wind, rail, mass, impulse,
     drag and parachutes scattered, then report the spread of apogees and the
-    landing zone as a 95 % ellipse, with a CSV of every flight.
+    landing zone as a 95 % ellipse, with a CSV of every flight; ``--map`` and
+    ``--replays`` write the landing map and every flight for the viewer.
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import json
 import math
 import os
 import re
@@ -862,7 +865,25 @@ def _site_json(site: LaunchSite) -> dict[str, object]:
     }
 
 
+def _write_replays(d: Dispersion, folder: Path, map_path: Path) -> dict[int, str]:
+    """Write each kept flight as ``run-007.json`` in ``folder``.
+
+    Returns the path of each file relative to the map's folder (with forward
+    slashes, as the viewer fetches it), keyed by run number.
+    """
+    folder.mkdir(parents=True, exist_ok=True)
+    base = map_path.resolve().parent
+    out: dict[int, str] = {}
+    for run, doc in sorted(d.playbacks.items()):
+        path = folder / f"run-{run:03d}.json"
+        path.write_text(json.dumps(doc, separators=(",", ":"), allow_nan=False), encoding="utf-8")
+        out[run] = Path(os.path.relpath(path.resolve(), base)).as_posix()
+    return out
+
+
 def _cmd_dispersion(args: argparse.Namespace, out: TextIO) -> int:
+    if args.replays and not args.map:
+        return _error("--replays goes with --map: the map links each landing to its replay")
     try:
         rocket = load_rocket(args.file or example_path("rocket.yaml"))
         site = site_from_args(args)
@@ -906,6 +927,7 @@ def _cmd_dispersion(args: argparse.Namespace, out: TextIO) -> int:
             workers=args.workers,
             dt=args.dt,
             progress=progress,
+            playbacks=bool(args.replays),
         )
     except (FlightError, ValueError) as exc:
         if live:
@@ -931,12 +953,20 @@ def _cmd_dispersion(args: argparse.Namespace, out: TextIO) -> int:
     if args.map:
         if d.landed.sum() < 3:
             return _error("fewer than 3 flights landed; no landing map to write")
+        replays: dict[int, str] = {}
+        if args.replays:
+            try:
+                replays = _write_replays(d, Path(args.replays), Path(args.map))
+            except OSError as exc:
+                return _error(f"cannot write the replays to {args.replays}: {exc.strerror or exc}")
+            out.write(f"Wrote {len(replays):,} replayable flights to {args.replays}\n")
         doc = dispersion_map(
             d,
             rocket=f"{rocket.name}  ·  {motor.manufacturer} {motor.designation}",
             site=_site_json(site),
             field=field,
             generator=f"apogee {__version__}",
+            replays=replays,
         )
         try:
             write_dispersion_map(doc, args.map)
@@ -1353,6 +1383,12 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="JSON",
         help="write the landing map (runs, 1/2/3σ ellipses, probability grid, field) "
         "for the viewer",
+    )
+    dis.add_argument(
+        "--replays",
+        metavar="DIR",
+        help="with --map, also write every flight as a playback file in DIR (about 100 kB "
+        "each) so the viewer can replay any landing in 3D",
     )
     dis.add_argument(
         "--table",

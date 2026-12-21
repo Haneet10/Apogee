@@ -58,7 +58,8 @@ Launch conditions take the same flags as `apogee simulate` (`--rail`, `--tilt`, 
 | `--wind-profile CSV` | | a layered wind (height, speed, direction rows) instead of `--wind`/`--wind-from`; the scatter scales and turns the whole profile |
 | `--into-wind` | | lean the rail by `--tilt` toward where the wind comes from |
 | `--field FILE` | | recovery field boundary; adds the field check below |
-| `--map JSON` | | write the landing map for the viewer (every run, 1/2/3σ ellipses, probability grid, wind profile, field) |
+| `--map JSON` | | write the landing map for the viewer (every run with its flight path, 1/2/3σ ellipses, probability grid, wind profile, field) |
+| `--replays DIR` | | with `--map`, also write every flight as a viewer playback file (`DIR/run-007.json`, about 100 kB each) so any landing on the map replays in 3D |
 | `--table [N]` | 10 | list the N farthest landings with apogee, drift at apogee and the inputs that sent them there (`0` lists every run) |
 
 Set any scatter to 0 to hold that input fixed, for example `--wind-scatter 0 --wind-from-scatter 0` to see what the build tolerances alone do.
@@ -123,7 +124,9 @@ Between layers Apogee interpolates the east and north components, so the wind ve
 
 **Field check.** The boundary is a polygon of corners in metres east and north of the pad: a CSV with `east, north` columns, or JSON `{"name": ..., "boundary": [[east, north], ...]}`. Every landing gets a signed distance to the boundary (positive inside; even-odd ray casting for inside, nearest segment for the distance). The report gives the share inside, the distance 95 % of landings keep from the edge (the 5th percentile of signed distance; negative when more than 5 % land outside), and whether the whole 3σ ellipse fits.
 
-**Map file.** `--map` writes JSON with `format: "apogee-dispersion"`: the rocket and site (with the wind profile sampled from the ground to 3 km or the top layer), seed and scatter, the nominal landing, percentile statistics for apogee, landing distance, drift at apogee and landing speed, the three ellipses (with the share each holds), the grid (`east0`, `north0`, `cell`, `rows`, `cols`, `p` row by row from the south), every run's inputs and results, and the field with its check. About 35 kB for 200 runs.
+**Map file.** `--map` writes JSON with `format: "apogee-dispersion"`: the rocket and site (with the wind profile sampled from the ground to 3 km or the top layer), seed and scatter, the nominal landing, percentile statistics for apogee, landing distance, drift at apogee and landing speed, the three ellipses (with the share each holds), the grid (`east0`, `north0`, `cell`, `rows`, `cols`, `p` row by row from the south), every run's inputs and results, and the field with its check. Since version 2 each run (and the nominal flight) also carries `track`, its path thinned to about 40 points evenly spaced along the distance flown (apogee and the landing always kept), in whole metres east, north and up, and with `--replays` a `replay` path to its playback file, relative to the map. About 110 kB for 100 runs. The viewer reads versions 1 and 2.
+
+**Replays.** A replay is the same flight that put the dot on the map, not a look-alike: `apogee.montecarlo.fly_sample(rocket, site, sample)` flies one draw with its own perturbed rocket, its scaled and turned wind, and sensor noise seeded by its run number, and the test suite checks it lands on the same point to 10⁻⁹ m. `monte_carlo(..., playbacks=True)` keeps every flight's playback document while it flies, so writing replays costs no second pass.
 
 From Python:
 

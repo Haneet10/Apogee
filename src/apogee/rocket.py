@@ -932,7 +932,10 @@ def _motor(
 
 
 def load_rocket(path: str | Path) -> Rocket:
-    """Load a rocket from a YAML file.
+    """Load a rocket from a YAML file, or an OpenRocket design (``.ork``).
+
+    An ``.ork`` design is translated by :func:`apogee.openrocket.read_ork`;
+    what it approximates or leaves out joins the rocket's warnings.
 
     Raises:
         FileNotFoundError: If the file does not exist.
@@ -940,6 +943,10 @@ def load_rocket(path: str | Path) -> Rocket:
             rocket; the message names the setting and how to fix it.
     """
     path = Path(path)
+    if path.suffix.lower() == ".ork":
+        from apogee.openrocket import read_ork  # imports this module; load late
+
+        return read_ork(path).rocket()
     try:
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError:

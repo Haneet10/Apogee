@@ -141,6 +141,13 @@ Sod farm  1,859.0 ha, 7 corners
   3σ ellipse   crosses the boundary
 ```
 
+Add `--replays landing/` and open the map in the [viewer](https://haneet10.github.io/Apogee/#landing): every landing is a dot on a range map of the field, with the ellipses over the landing-probability field and a wind rose; point at one to see its path over the ground and the walk from the pad, and replay that exact flight in 3D.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/viewer-landing-dark.png">
+  <img alt="The viewer's landing-zone map: 100 Kestrel landings over a hatched sod farm, the 1, 2 and 3 sigma ellipses over a shaded probability field, one run's path drawn from the pad to its landing 4.4 km east-south-east, a wind rose, and the recovery summary: 93 % of landings in the field" src="docs/img/viewer-landing-light.png">
+</picture>
+
 The defaults, the layered wind, the probability grid and the map file are in [`docs/dispersion.md`](docs/dispersion.md).
 
 ### Which motor?
@@ -193,6 +200,15 @@ apogee stability my_rocket.yaml  # static margin through the whole flight
 ```
 
 Every setting is listed in [`docs/rocket.md`](docs/rocket.md). Typos get a pointed answer: `unknown setting 'lenght'; did you mean 'length'?`
+
+Already drew it in OpenRocket? Fly the `.ork` file as it is, or turn it into a YAML file to keep editing:
+
+```bash
+apogee simulate my_design.ork
+apogee import my_design.ork      # writes my_design.yaml and lists anything it approximated
+```
+
+Nose cones, tubes, rings, fins, parachutes, mass components, mass overrides and the motor all carry over; `examples/kestrel.ork` imports to exactly the same rocket as `examples/rocket.yaml` (mass, CG and CP to 10⁻⁹). Mapping and limits: [`docs/openrocket.md`](docs/openrocket.md).
 
 ### Will it fly straight?
 
@@ -278,7 +294,8 @@ air.density                # 1.0581 kg/m³
 - Fly the rocket in six degrees of freedom (position *and* orientation) off a tilted rail, with wind and weathercocking
 - Open drogue and main parachutes at apogee or a set altitude, drift with the wind and land
 - Report apogee, max speed and acceleration, rail-exit speed, descent rates and the landing point, and write every step to CSV
-- Scatter the wind, rail, build and motor over hundreds of flights and map the 95 % landing zone
+- Scatter the wind, rail, build and motor over hundreds of flights and map the 95 % landing zone; explore the map and replay any landing in the browser
+- Read OpenRocket designs (`.ork`) directly, or translate them into rocket files
 - Agree with an independent simulator (RocketPy) to 0.1 % on the ascent, with the remaining differences explained
 - Fly active airbrakes to a target apogee with a simulated flight computer (noisy sensors, Kalman filter, drag learning, predictive control), and measure how well it does over hundreds of scattered flights
 - Play any flight back in the browser in cinematic 3D: the rocket built from its design, plume, smoke, canopies, terrain, directed cameras, plots and events on one clock
@@ -296,6 +313,7 @@ air.density                # 1.0581 kg/m³
 - Motor finder: catalogue of certified RASP curves (bundled, `APOGEE_MOTOR_PATH`, `--motor-dir`) with name normalisation and fuzzy suggestions; mount fit by diameter, length and overhang with standard-size adapters; each candidate flown through the full 6-DOF solver in parallel and graded against the NAR HPR Safety Code thrust-to-weight rule, NASA Student Launch's 52 ft/s rail exit and in-flight stability. Curves integrate to their certified impulse within 1 %. Details: [`docs/motors.md`](docs/motors.md)
 - Stability through the flight: static margin from the Mach-dependent Barrowman CP against the burning CG at every step, plus the margin with the flight's own angle of attack (Galejs body lift), max dynamic pressure and a verdict over the rail-exit-to-apogee window. Checked against the aerodynamic model at fixed instants (0.005 cal) and the crosswind velocity triangle at rail exit (0.6°). Details: [`docs/stability.md`](docs/stability.md)
 - Monte Carlo dispersion: seeded, parallel, reproducible for any worker count; landing ellipse from the covariance's eigenvectors and the χ² quantile, tested on known rotated Gaussians (axes within 1 %, coverage within 0.6 %). Landing-zone map: layered winds aloft (component interpolation, scaled and turned per draw), 1/2/3σ ellipses at their two-dimensional probabilities, a kernel-density landing-probability grid (Scott bandwidth), and a field-boundary check by signed distance. Method: [`docs/dispersion.md`](docs/dispersion.md)
+- OpenRocket import: the `.ork` XML (zipped, gzipped or plain) translated part by part into Apogee's rocket description, positions resolved from OpenRocket's axial-offset methods, `auto` radii from the parts around them, parachute and shock-cord masses computed as OpenRocket does, and anything Apogee cannot represent exactly kept as mass at its centre of gravity or reported. Mapping and validation: [`docs/openrocket.md`](docs/openrocket.md)
 
 ## Development
 

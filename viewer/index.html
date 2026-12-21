@@ -26,6 +26,7 @@
     <div class="flight-id">
       <h1 id="rocket-name">Loading flight…</h1>
       <p id="flight-meta">&nbsp;</p>
+      <p id="replay-note" class="replay-note" hidden><span></span> <a href="#landing">Back to the landing map</a></p>
     </div>
     <div class="actions">
       <div id="examples" class="segmented examples" role="group" aria-label="Example flight">
@@ -155,6 +156,48 @@
         </dl>
         <dl id="stab-facts" class="facts"></dl>
         <p id="stab-crosswind" class="crosswind" hidden></p>
+      </aside>
+    </section>
+
+    <section id="landing" class="range" data-state="loading" aria-labelledby="range-title">
+      <div class="range-main">
+        <div class="panel-head">
+          <span class="label" id="range-title">Landing zone</span>
+          <ul class="legend range-legend" aria-hidden="true">
+            <li><span class="mark dot"></span>Landing</li>
+            <li><span class="mark dot out"></span>Outside the field</li>
+            <li><span class="mark diamond"></span>Nominal</li>
+            <li><span class="mark shade"></span>Landing probability</li>
+          </ul>
+        </div>
+        <div class="range-plot" tabindex="0" role="group" aria-labelledby="range-title" aria-describedby="range-caption range-keys">
+          <canvas class="base" aria-hidden="true"></canvas><canvas class="over" aria-hidden="true"></canvas>
+          <figure class="rose" aria-hidden="true">
+            <figcaption>Wind at the pad</figcaption>
+            <canvas></canvas>
+          </figure>
+          <div id="range-empty" class="range-empty">
+            <p class="range-empty-title">Loading the landing map…</p>
+            <p class="range-empty-body"></p>
+          </div>
+        </div>
+        <div class="range-captions">
+          <p id="range-caption" class="caption"></p>
+          <p id="rose-caption" class="caption"></p>
+        </div>
+        <p id="range-keys" class="sr-only">Arrow keys step through the landings, farthest first. Enter replays the selected flight in 3D. Escape clears the selection.</p>
+      </div>
+      <aside class="range-side" aria-label="Recovery summary">
+        <div class="panel-head">
+          <span class="label">Recovery</span>
+          <span id="range-verdict" class="verdict" hidden></span>
+        </div>
+        <p id="range-field" class="crosswind field-note" hidden></p>
+        <dl id="range-facts" class="facts"></dl>
+        <div class="panel-head sub"><span class="label" id="run-title">Landing</span><span class="hint-inline" id="run-hint">hover or select a dot</span></div>
+        <div id="range-run" class="range-run" aria-live="polite"></div>
+        <div class="panel-head sub"><span class="label">Landings</span><span class="hint-inline">farthest first</span></div>
+        <ol id="range-list" class="range-list" aria-label="Landings, farthest first"></ol>
       </aside>
     </section>
   </main>

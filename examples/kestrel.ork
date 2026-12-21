@@ -1,0 +1,298 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!-- Kestrel (examples/rocket.yaml) as an OpenRocket design, part for part:
+     every dimension, material, position and mass override matches the YAML
+     file. `apogee import examples/kestrel.ork` reads it back, and
+     tests/test_openrocket.py checks the two give the same rocket. Open it in
+     OpenRocket to compare its numbers with Apogee's. -->
+<openrocket version="1.9" creator="OpenRocket 23.09">
+  <rocket>
+    <name>Kestrel</name>
+    <comment>4-inch fiberglass high-power rocket, dual deploy, 75 mm M motor. Reference model for Apogee's validation.</comment>
+    <axialoffset method="absolute">0.0</axialoffset>
+    <position type="absolute">0.0</position>
+    <motorconfiguration configid="0b6a5f2e-7d43-4c55-9a1e-6f3c2d1b0a01" default="true">
+      <stage number="0" active="true"/>
+    </motorconfiguration>
+    <referencetype>maximum</referencetype>
+    <subcomponents>
+      <stage>
+        <name>Sustainer</name>
+        <subcomponents>
+          <nosecone>
+            <name>Nose cone</name>
+            <finish>smooth</finish>
+            <material type="bulk" density="1850.0">Fiberglass</material>
+            <overridemass>0.88</overridemass>
+            <overridesubcomponentsmass>false</overridesubcomponentsmass>
+            <length>0.51</length>
+            <thickness>0.0025</thickness>
+            <shape>haack</shape>
+            <shapeparameter>0.0</shapeparameter>
+            <aftradius>0.051</aftradius>
+            <aftshoulderradius>0.0</aftshoulderradius>
+            <aftshoulderlength>0.0</aftshoulderlength>
+            <aftshoulderthickness>0.0</aftshoulderthickness>
+            <aftshouldercapped>false</aftshouldercapped>
+            <isflipped>false</isflipped>
+          </nosecone>
+
+          <bodytube>
+            <name>Payload bay</name>
+            <finish>smooth</finish>
+            <material type="bulk" density="1850.0">Fiberglass</material>
+            <length>0.76</length>
+            <thickness>0.0016</thickness>
+            <radius>0.051</radius>
+            <subcomponents>
+              <parachute>
+                <name>Main parachute</name>
+                <axialoffset method="top">0.04</axialoffset>
+                <position type="top">0.04</position>
+                <overridemass>0.45</overridemass>
+                <overridesubcomponentsmass>false</overridesubcomponentsmass>
+                <packedlength>0.18</packedlength>
+                <packedradius>0.0494</packedradius>
+                <radialposition>0.0</radialposition>
+                <radialdirection>0.0</radialdirection>
+                <cd>1.6</cd>
+                <material type="surface" density="0.067">Ripstop nylon</material>
+                <deployevent>altitude</deployevent>
+                <deployaltitude>300.0</deployaltitude>
+                <deploydelay>0.0</deploydelay>
+                <diameter>1.8</diameter>
+                <linecount>0</linecount>
+                <linelength>0.0</linelength>
+                <linematerial type="line" density="0.0">None</linematerial>
+              </parachute>
+              <masscomponent>
+                <name>Main shock cord</name>
+                <axialoffset method="top">0.24</axialoffset>
+                <position type="top">0.24</position>
+                <packedlength>0.12</packedlength>
+                <packedradius>0.04</packedradius>
+                <radialposition>0.0</radialposition>
+                <radialdirection>0.0</radialdirection>
+                <mass>0.22</mass>
+                <masscomponenttype>shockcord</masscomponenttype>
+              </masscomponent>
+              <bulkhead>
+                <name>Bulkhead</name>
+                <instancecount>1</instancecount>
+                <instanceseparation>0.0</instanceseparation>
+                <axialoffset method="bottom">0.0</axialoffset>
+                <position type="bottom">0.0</position>
+                <material type="bulk" density="630.0">Plywood (birch)</material>
+                <length>0.006</length>
+                <radialposition>0.0</radialposition>
+                <radialdirection>0.0</radialdirection>
+                <outerradius>0.0494</outerradius>
+              </bulkhead>
+            </subcomponents>
+          </bodytube>
+
+          <bodytube>
+            <name>Avionics bay</name>
+            <finish>smooth</finish>
+            <material type="bulk" density="1850.0">Fiberglass</material>
+            <length>0.15</length>
+            <thickness>0.0016</thickness>
+            <radius>0.051</radius>
+            <subcomponents>
+              <masscomponent>
+                <name>Flight computer and batteries</name>
+                <axialoffset method="top">0.01</axialoffset>
+                <position type="top">0.01</position>
+                <packedlength>0.13</packedlength>
+                <packedradius>0.03</packedradius>
+                <radialposition>0.0</radialposition>
+                <radialdirection>0.0</radialdirection>
+                <mass>0.65</mass>
+                <masscomponenttype>flightcomputer</masscomponenttype>
+              </masscomponent>
+            </subcomponents>
+          </bodytube>
+
+          <bodytube>
+            <name>Booster</name>
+            <finish>smooth</finish>
+            <material type="bulk" density="1850.0">Fiberglass</material>
+            <length>1.1</length>
+            <thickness>0.0016</thickness>
+            <radius>0.051</radius>
+            <subcomponents>
+              <bulkhead>
+                <name>Bulkhead</name>
+                <instancecount>1</instancecount>
+                <instanceseparation>0.0</instanceseparation>
+                <axialoffset method="top">0.0</axialoffset>
+                <position type="top">0.0</position>
+                <material type="bulk" density="630.0">Plywood (birch)</material>
+                <length>0.006</length>
+                <radialposition>0.0</radialposition>
+                <radialdirection>0.0</radialdirection>
+                <outerradius>0.0494</outerradius>
+              </bulkhead>
+              <parachute>
+                <name>Drogue parachute</name>
+                <axialoffset method="top">0.03</axialoffset>
+                <position type="top">0.03</position>
+                <overridemass>0.12</overridemass>
+                <overridesubcomponentsmass>false</overridesubcomponentsmass>
+                <packedlength>0.09</packedlength>
+                <packedradius>0.0494</packedradius>
+                <radialposition>0.0</radialposition>
+                <radialdirection>0.0</radialdirection>
+                <cd>1.5</cd>
+                <material type="surface" density="0.067">Ripstop nylon</material>
+                <deployevent>apogee</deployevent>
+                <deployaltitude>300.0</deployaltitude>
+                <deploydelay>0.0</deploydelay>
+                <diameter>0.6</diameter>
+                <linecount>0</linecount>
+                <linelength>0.0</linelength>
+                <linematerial type="line" density="0.0">None</linematerial>
+              </parachute>
+              <masscomponent>
+                <name>Drogue shock cord</name>
+                <axialoffset method="top">0.13</axialoffset>
+                <position type="top">0.13</position>
+                <packedlength>0.1</packedlength>
+                <packedradius>0.035</packedradius>
+                <radialposition>0.0</radialposition>
+                <radialdirection>0.0</radialdirection>
+                <mass>0.18</mass>
+                <masscomponenttype>shockcord</masscomponenttype>
+              </masscomponent>
+              <innertube>
+                <name>Motor mount</name>
+                <axialoffset method="bottom">0.0</axialoffset>
+                <position type="bottom">0.0</position>
+                <material type="bulk" density="1850.0">Fiberglass</material>
+                <length>0.8</length>
+                <radialposition>0.0</radialposition>
+                <radialdirection>0.0</radialdirection>
+                <outerradius>0.03975</outerradius>
+                <thickness>0.0016</thickness>
+                <clusterconfiguration>single</clusterconfiguration>
+                <clusterscale>1.0</clusterscale>
+                <clusterrotation>0.0</clusterrotation>
+                <motormount>
+                  <ignitionevent>automatic</ignitionevent>
+                  <ignitiondelay>0.0</ignitiondelay>
+                  <overhang>0.015</overhang>
+                  <motor configid="0b6a5f2e-7d43-4c55-9a1e-6f3c2d1b0a01">
+                    <type>reload</type>
+                    <manufacturer>Cesaroni Technology</manufacturer>
+                    <designation>M1670</designation>
+                    <diameter>0.075</diameter>
+                    <length>0.757</length>
+                    <delay>none</delay>
+                  </motor>
+                  <ignitionconfiguration configid="0b6a5f2e-7d43-4c55-9a1e-6f3c2d1b0a01">
+                    <ignitionevent>automatic</ignitionevent>
+                    <ignitiondelay>0.0</ignitiondelay>
+                  </ignitionconfiguration>
+                </motormount>
+              </innertube>
+              <centeringring>
+                <name>Forward centering ring</name>
+                <instancecount>1</instancecount>
+                <instanceseparation>0.0</instanceseparation>
+                <axialoffset method="top">0.3</axialoffset>
+                <position type="top">0.3</position>
+                <material type="bulk" density="630.0">Plywood (birch)</material>
+                <length>0.006</length>
+                <radialposition>0.0</radialposition>
+                <radialdirection>0.0</radialdirection>
+                <outerradius>0.0494</outerradius>
+                <innerradius>0.03975</innerradius>
+              </centeringring>
+              <centeringring>
+                <name>Mid centering ring</name>
+                <instancecount>1</instancecount>
+                <instanceseparation>0.0</instanceseparation>
+                <axialoffset method="bottom">-0.32</axialoffset>
+                <position type="bottom">-0.32</position>
+                <material type="bulk" density="630.0">Plywood (birch)</material>
+                <length>0.006</length>
+                <radialposition>0.0</radialposition>
+                <radialdirection>0.0</radialdirection>
+                <outerradius>0.0494</outerradius>
+                <innerradius>0.03975</innerradius>
+              </centeringring>
+              <centeringring>
+                <name>Aft centering ring</name>
+                <instancecount>1</instancecount>
+                <instanceseparation>0.0</instanceseparation>
+                <axialoffset method="bottom">-0.005</axialoffset>
+                <position type="bottom">-0.005</position>
+                <material type="bulk" density="630.0">Plywood (birch)</material>
+                <length>0.006</length>
+                <radialposition>0.0</radialposition>
+                <radialdirection>0.0</radialdirection>
+                <outerradius>0.0494</outerradius>
+                <innerradius>0.03975</innerradius>
+              </centeringring>
+              <masscomponent>
+                <name>Motor retainer and rail buttons</name>
+                <axialoffset method="bottom">0.0</axialoffset>
+                <position type="bottom">0.0</position>
+                <packedlength>0.04</packedlength>
+                <packedradius>0.045</packedradius>
+                <radialposition>0.0</radialposition>
+                <radialdirection>0.0</radialdirection>
+                <mass>0.26</mass>
+                <masscomponenttype>masscomponent</masscomponenttype>
+              </masscomponent>
+              <trapezoidfinset>
+                <name>Fins</name>
+                <instancecount>3</instancecount>
+                <fincount>3</fincount>
+                <radiusoffset method="surface">0.0</radiusoffset>
+                <angleoffset method="relative">0.0</angleoffset>
+                <rotation>0.0</rotation>
+                <axialoffset method="bottom">0.0</axialoffset>
+                <position type="bottom">0.0</position>
+                <finish>smooth</finish>
+                <material type="bulk" density="1850.0">Fiberglass</material>
+                <thickness>0.0032</thickness>
+                <crosssection>rounded</crosssection>
+                <cant>0.0</cant>
+                <tabheight>0.0</tabheight>
+                <tablength>0.0</tablength>
+                <tabposition relativeto="center">0.0</tabposition>
+                <filletradius>0.0</filletradius>
+                <filletmaterial type="bulk" density="680.0">Cardboard</filletmaterial>
+                <rootchord>0.3</rootchord>
+                <tipchord>0.1</tipchord>
+                <sweeplength>0.18</sweeplength>
+                <height>0.12</height>
+              </trapezoidfinset>
+            </subcomponents>
+          </bodytube>
+        </subcomponents>
+      </stage>
+    </subcomponents>
+  </rocket>
+  <simulations>
+    <simulation status="outdated">
+      <name>Kestrel, calm air, 5 m rail</name>
+      <simulator>RK4Simulator</simulator>
+      <calculator>BarrowmanCalculator</calculator>
+      <conditions>
+        <configid>0b6a5f2e-7d43-4c55-9a1e-6f3c2d1b0a01</configid>
+        <launchrodlength>5.0</launchrodlength>
+        <launchrodangle>0.0</launchrodangle>
+        <launchroddirection>90.0</launchroddirection>
+        <windaverage>0.0</windaverage>
+        <windturbulence>0.0</windturbulence>
+        <launchaltitude>0.0</launchaltitude>
+        <launchlatitude>45.0</launchlatitude>
+        <launchlongitude>0.0</launchlongitude>
+        <geodeticmethod>flat</geodeticmethod>
+        <atmosphere model="isa"/>
+        <timestep>0.01</timestep>
+      </conditions>
+    </simulation>
+  </simulations>
+</openrocket>

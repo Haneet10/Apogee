@@ -4,6 +4,17 @@ import { Attitude } from "./attitude.js";
 import { Charts } from "./charts.js";
 import { FlightFileError, parseFlight, phaseKind, phaseLabel, shortEventName } from "./flight.js";
 import { fmt, missionTime } from "./format.js";
+import {
+  compass16,
+  describeRun,
+  distanceText,
+  LandingFileError,
+  landingFacts,
+  MAP_FORMAT,
+  parseLandingMap,
+  RangeMap,
+  windRose,
+} from "./landing.js";
 import { compass, Scene } from "./scene.js";
 import { Stability, stabilityFacts, VERDICTS } from "./stability.js";
 
@@ -46,6 +57,7 @@ function applyTheme(theme) {
   palette.refresh();
   for (const view of [scene, attitude, stability]) view.dirty = true;
   stability.baseDirty = stability.overDirty = true;
+  rangeMap.baseDirty = rangeMap.overDirty = rangeMap.roseDirty = true;
   charts.baseDirty = charts.overDirty = true;
   wake();
 }
@@ -66,6 +78,8 @@ const app = {
   wasPlaying: false,
   speed: 1,
   textClock: Infinity,
+  map: null, // the landing map shown below the flight
+  mapBase: null, // URL its replay paths are relative to (null for a local file)
 };
 
 if (storedTheme()) document.documentElement.dataset.theme = storedTheme();
@@ -117,6 +131,13 @@ const stability = new Stability($("#stability"), palette, {
   onScrub: (on) => setScrubbing(on),
 });
 
+const rangeMap = new RangeMap($("#landing"), palette, {
+  reducedMotion,
+  onReplay: (run) => replayRun(run),
+  onSelect: (run) => renderRun(run),
+});
+rangeMap.onWake = () => wake();
+
 // --- Loading ----------------------------------------------------------------
 
 function loadFlight(doc, { autoplay }) {
@@ -141,6 +162,7 @@ const EXAMPLE_NOTES = {
 };
 
 async function loadExample(file) {
+  $("#replay-note").hidden = true;
   for (const b of document.querySelectorAll("#examples button")) {
     b.setAttribute("aria-pressed", String(b.dataset.file === file));
   }
@@ -174,11 +196,19 @@ async function loadFile(file) {
         `${file.name} is not JSON. Make a flight file with:  apogee simulate my_rocket.yaml --json flight.json`
       );
     }
+    if (doc && doc.format === MAP_FORMAT) {
+      showMap(parseLandingMap(doc), null, file.name);
+      hideError();
+      $("#landing").scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+      return;
+    }
     loadFlight(doc, { autoplay: true });
+    $("#replay-note").hidden = true;
     for (const b of document.querySelectorAll("#examples button")) b.setAttribute("aria-pressed", "false");
     $("#source-note").textContent = `Showing ${file.name}, read in your browser. Nothing was uploaded.`;
   } catch (err) {
-    showError(err instanceof FlightFileError ? err.message : `Could not read ${file.name}: ${err.message}`);
+    const known = err instanceof FlightFileError || err instanceof LandingFileError;
+    showError(known ? err.message : `Could not read ${file.name}: ${err.message}`);
   }
 }
 
@@ -199,7 +229,8 @@ function renderStatic(f) {
   document.title = `${r.name} · Apogee flight viewer`;
   $("#rocket-name").textContent = r.name;
   const motor = r.motor ? `${r.motor.manufacturer} ${r.motor.designation}` : "no motor";
-  const rail = `${fmt(site.rail_length, 1)} m rail${site.tilt ? `, ${fmt(site.tilt, 0)}° toward ${compass(site.heading)}` : ""}`;
+  const tilted = site.tilt >= 0.05 ? `, ${fmt(site.tilt, site.tilt < 1 ? 1 : 0)}° toward ${compass(site.heading)}` : "";
+  const rail = `${fmt(site.rail_length, 1)} m rail${tilted}`;
   const wind = site.wind.speed > 0 ? `wind ${fmt(site.wind.speed, 1)} m/s from ${compass(site.wind.direction)}` : "calm";
   $("#flight-meta").textContent = `${motor}  ·  ${rail}  ·  ${wind}`;
 
@@ -312,6 +343,168 @@ function renderStability(f) {
     `in the window that counts (${fmt(w0, 2)} s to ${fmt(w1, 1)} s, shaded outside). ${VERDICTS[st.verdict] || st.verdict}.${notes} ` +
     "Select the plot to jump to a time.";
 }
+
+
+// --- Landing map --------------------------------------------------------------
+
+const MAP_FILE = "flights/landing.json";
+
+async function loadMapUrl(url) {
+  const empty = $("#range-empty");
+  try {
+    const res = await fetch(url, { cache: "no-cache" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    showMap(parseLandingMap(await res.json()), new URL(url, location.href).href, null);
+  } catch (err) {
+    console.warn("No landing map:", err);
+    if (app.map) return; // a file the visitor opened meanwhile stays
+    empty.hidden = false;
+    $("#landing").dataset.state = "empty";
+    empty.querySelector(".range-empty-title").textContent = "No landing map here yet";
+    empty.querySelector(".range-empty-body").innerHTML =
+      "Fly a Monte Carlo batch and map it with <code>apogee dispersion --map landing.json --replays landing</code>, " +
+      "then choose <strong>Open flight</strong> and pick <code>landing.json</code>.";
+  }
+}
+
+function showMap(map, base, fileName) {
+  app.map = map;
+  app.mapBase = base;
+  app.mapFile = fileName;
+  $("#range-empty").hidden = true;
+  $("#landing").dataset.state = "ready";
+  rangeMap.setMap(map);
+  renderMap(map);
+  renderRun(null);
+  wake();
+}
+
+function renderMap(map) {
+  const { facts, verdict } = landingFacts(map);
+  $("#range-facts").innerHTML = facts
+    .map(([label, value, note]) => `<div><dt>${label}</dt><dd>${value}</dd><dd class="note">${note}</dd></div>`)
+    .join("");
+  const v = $("#range-verdict"), note = $("#range-field");
+  v.hidden = note.hidden = !verdict;
+  if (verdict) {
+    v.textContent = verdict.label;
+    v.dataset.word = verdict.word;
+    note.textContent = verdict.text;
+  }
+
+  $("#range-list").innerHTML = map.byDistance
+    .map((r) => {
+      const out = r.inside === false ? ` <span class="out">outside</span>` : "";
+      return `<li><button type="button" data-run="${r.run}" aria-current="false" aria-label="${describeRun(r)}">
+        <span>R${String(r.run).padStart(3, "0")}</span>
+        <span>${distanceText(r.distance)} <span class="l-dir">${compass16(r.bearing)}</span>${out}</span>
+        <span class="l-dir">${fmt(r.apogee, 0)} m</span>
+      </button></li>`;
+    })
+    .join("");
+  const byRun = new Map(map.runs.map((r) => [r.run, r]));
+  for (const b of $("#range-list").querySelectorAll("button")) {
+    const run = byRun.get(Number(b.dataset.run));
+    b.addEventListener("pointerenter", () => { rangeMap.setHover(run); wake(); });
+    b.addEventListener("pointerleave", () => { rangeMap.setHover(null); wake(); });
+    b.addEventListener("focus", () => { rangeMap.setHover(run); wake(); });
+    b.addEventListener("blur", () => { rangeMap.setHover(null); wake(); });
+    b.addEventListener("click", () => { rangeMap.select(run); wake(); });
+    b.addEventListener("dblclick", () => run.replay && replayRun(run));
+  }
+
+  const rose = windRose(map.runs);
+  const w = map.site && map.site.wind;
+  const top = rose.sectors.reduce((a, s) => (s.total > a.total ? s : a));
+  let aloft = "";
+  if (w && w.layered && w.profile && w.profile.length) {
+    const hi = w.profile.filter((p) => p[0] <= 2000).at(-1);
+    aloft = ` Aloft the profile ${hi[2] !== w.direction ? "veers" : "holds"} to ${fmt(hi[1], 1)} m/s from ${fmt(hi[2], 0)}° at ${distanceText(hi[0])}.`;
+  }
+  $("#rose-caption").textContent =
+    `Surface wind drawn for each of the ${map.runs.length} flights, by the direction it blows from; ` +
+    `darker is stronger (under 3, 3–5, 5–7 and over 7 m/s). Most came from ${compass16(top.from)}.${aloft}`;
+
+  const s = map.stats.landing_distance;
+  const centre = map.ellipses[0];
+  $("#range-caption").textContent =
+    `${map.runs.length} flights of ${map.rocket}, each with its wind, rail angle, mass, impulse and drag drawn ` +
+    `at random. They land ${distanceText(s.min)} to ${distanceText(s.max)} from the pad, centred ` +
+    `${distanceText(Math.hypot(centre.east, centre.north))} ${compass16(Math.atan2(centre.east, centre.north) * 180 / Math.PI)}. ` +
+    "Select a landing to draw its path over the ground and the walk from the pad; double-click it or press Enter to replay it in 3D.";
+}
+
+function renderRun(focus) {
+  const map = app.map;
+  if (!map) return;
+  const run = focus || map.nominal;
+  const sel = rangeMap.selected;
+  for (const b of $("#range-list").querySelectorAll("button")) {
+    b.setAttribute("aria-current", String(!!sel && Number(b.dataset.run) === sel.run));
+  }
+  $("#run-title").textContent = run.run ? `Run ${run.run}` : "Nominal flight";
+  $("#run-hint").textContent = focus ? (sel === focus ? "selected" : "") : "hover or select a dot";
+  const where = `${distanceText(run.distance)} ${compass16(run.bearing)} of the pad, bearing ${fmt(run.bearing, 0)}°`;
+  const inside = run.inside == null ? "" : run.inside ? " · inside the field" : ` · <span class="out">outside the field</span>`;
+  const drift = Math.hypot(run.apogee_east, run.apogee_north);
+  const items = [["Apogee", fmt(run.apogee, 0), "m"], ["Drift at apogee", fmt(drift, 0), "m"]];
+  if (run.run) {
+    const impulse = 100 * (run.thrust - 1);
+    items.push(
+      ["Wind at the pad", `${fmt(run.wind_speed, 1)}`, `m/s ${compass16(run.wind_direction)}`],
+      ["Rail", `${fmt(run.tilt, 1)}°`, run.tilt >= 0.05 ? `to ${compass16(run.heading)}` : ""],
+      ["Impulse", `${impulse >= 0 ? "+" : "−"}${fmt(Math.abs(impulse), 1)}`, "%"],
+      ["Flight time", fmt(run.flight_time, 0), "s"]
+    );
+  } else {
+    items.push(["Recovery walk", distanceText(run.distance), ""], ["Inputs", "nominal", ""]);
+  }
+  let action;
+  if (run.replay && app.mapBase) {
+    action = `<button type="button" class="btn replay" id="replay-run">
+      <svg aria-hidden="true" viewBox="0 0 16 16" width="12" height="12"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>
+      <span>Replay this flight in 3D</span></button>`;
+  } else {
+    const why = !run.replay
+      ? "Make the map with --replays DIR to replay any landing in 3D."
+      : `This map was opened from your computer; open ${run.replay} with Open flight to replay it.`;
+    action = `<button type="button" class="btn replay" disabled><span>Replay this flight in 3D</span></button><p class="replay-why">${why}</p>`;
+  }
+  $("#range-run").innerHTML = `
+    <p class="run-where">${where}${inside}</p>
+    <dl>${items.map(([l, v, u]) => `<div><dt>${l}</dt><dd>${v}<span class="unit">${u}</span></dd></div>`).join("")}</dl>
+    ${action}`;
+  const btn = $("#replay-run");
+  if (btn) btn.addEventListener("click", () => replayRun(run));
+}
+
+async function replayRun(run) {
+  if (!run.replay || !app.mapBase) return;
+  try {
+    const res = await fetch(new URL(run.replay, app.mapBase), { cache: "no-cache" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    loadFlight(await res.json(), { autoplay: true });
+  } catch (err) {
+    console.error(err);
+    showError(`Run ${run.run}'s flight did not load (${err.message}). The map may be newer than its replays; reload the page.`);
+    return;
+  }
+  for (const b of document.querySelectorAll("#examples button")) b.setAttribute("aria-pressed", "false");
+  const label = run.run ? `Run ${run.run} of ${app.map.runs.length}` : "The nominal flight";
+  const note = $("#replay-note");
+  note.querySelector("span").textContent = `${label} from the landing map, ${distanceText(run.distance)} ${compass16(run.bearing)}.`;
+  note.hidden = false;
+  $("#source-note").textContent =
+    `The flight above is ${label.toLowerCase().replace(/^the /, "the ")} of the landing map, flown with its own wind, rail angle, mass, impulse and drag.`;
+  window.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
+}
+
+// fetch the map when the visitor scrolls near it (it is not needed for the flight above)
+new IntersectionObserver((entries, io) => {
+  if (!entries.some((e) => e.isIntersecting)) return;
+  io.disconnect();
+  if (!app.map) loadMapUrl(MAP_FILE);
+}, { rootMargin: "900px 0px" }).observe($("#landing"));
 
 // --- Clock ------------------------------------------------------------------
 
@@ -443,11 +636,13 @@ function loop(now) {
   busy = scene.tick(dt) || busy;
   busy = attitude.tick(dt) || busy;
   busy = stability.tick(dt) || busy;
+  busy = rangeMap.tick(dt) || busy;
   if (f) busy = charts.tick(dt, app.time) || busy;
   scene.draw();
   attitude.draw();
   charts.draw();
   stability.draw();
+  rangeMap.draw();
   if (f) {
     updateThumb();
     updateGauge();
@@ -550,6 +745,7 @@ function jumpEvent(direction) {
 
 document.addEventListener("keydown", (e) => {
   if (!app.flight || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target.closest && e.target.closest("#landing")) return; // the map has its own keys
   const tag = e.target.tagName;
   const onButton = tag === "BUTTON" || tag === "INPUT";
   const step = e.shiftKey ? 10 : 1;

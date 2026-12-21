@@ -68,7 +68,7 @@ __all__ = [
 Vector = NDArray[np.float64]
 
 MAP_FORMAT = "apogee-dispersion"
-MAP_VERSION = 1
+MAP_VERSION = 2
 
 
 def sigma_probability(k: float) -> float:
@@ -361,13 +361,28 @@ def dispersion_map(
     site: dict[str, Any],
     field: Field | None = None,
     generator: str = "apogee",
+    replays: dict[int, str] | None = None,
 ) -> dict[str, Any]:
     """The Monte Carlo run as a JSON-ready document (format ``apogee-dispersion``).
 
-    Holds every run's inputs and results, the nominal flight, the 1/2/3σ
+    Holds every run's inputs and results, its thinned flight path (``track``,
+    whole metres east, north and up), the nominal flight, the 1/2/3σ
     ellipses, the landing-probability grid, the wind profile and, with a
-    ``field``, the boundary and its check.
+    ``field``, the boundary and its check. ``replays`` maps run numbers (0 for
+    the nominal flight) to the playback file the viewer opens for that run,
+    as a path relative to the map file.
     """
+    replays = replays or {}
+
+    def track(run: int) -> list[list[int]]:
+        return [[round(e), round(n), round(u)] for e, n, u in d.tracks.get(run, ())]
+
+    def extras(run: int) -> dict[str, Any]:
+        out: dict[str, Any] = {"track": track(run)}
+        if run in replays:
+            out["replay"] = replays[run]
+        return out
+
     ok = d.landed
     east, north = d.east[ok], d.north[ok]
     ellipses = sigma_ellipses(east, north)
@@ -407,6 +422,7 @@ def dispersion_map(
             "dry_mass": _r(s.dry_mass, 4),
             "drag": _r(s.drag, 4),
             "parachute_cd": _r(s.parachute_cd, 4),
+            **extras(s.run),
         }
         for s in d.samples
         if math.isfinite(s.east) and math.isfinite(s.north)
@@ -426,6 +442,7 @@ def dispersion_map(
             "apogee": _r(n.apogee),
             "apogee_east": _r(n.apogee_east),
             "apogee_north": _r(n.apogee_north),
+            **extras(0),
         },
         "stats": {
             "apogee": stats(d.apogee),

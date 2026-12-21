@@ -31,6 +31,11 @@ jobs:
           mkdir -p viewer/flights
           apogee simulate --wind 4 -o none --json viewer/flights/kestrel.json
           apogee simulate examples/kestrel-airbrakes.yaml --wind 4 -o none --json viewer/flights/kestrel-ab.json
+      - name: Map the landing zone
+        # 100 scattered flights under the example winds aloft, each kept for replay
+        run: |
+          apogee dispersion --wind-profile examples/winds-aloft.csv --field examples/sod-farm.csv \
+            --runs 100 -o none --map viewer/flights/landing.json --replays viewer/flights/landing
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

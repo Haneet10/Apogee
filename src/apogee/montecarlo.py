@@ -43,20 +43,35 @@ import math
 import os
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
-from typing import TextIO
+from typing import Any, TextIO
 
 import numpy as np
 from numpy.typing import NDArray
 
 from apogee.environment import LaunchSite
-from apogee.flight import simulate
+from apogee.flight import Flight, simulate
 from apogee.rocket import Rocket
 
-__all__ = ["Dispersion", "Ellipse", "Sample", "Scatter", "confidence_ellipse", "monte_carlo"]
+__all__ = [
+    "Dispersion",
+    "Ellipse",
+    "Sample",
+    "Scatter",
+    "Track",
+    "confidence_ellipse",
+    "fly_sample",
+    "ground_track",
+    "monte_carlo",
+]
 
 Vector = NDArray[np.float64]
+
+Track = tuple[tuple[float, float, float], ...]
+"""A thinned flight path: (east, north, up) points in metres from the pad."""
+
+TRACK_POINTS = 40
 
 _MULTIPLIER_RANGE = (0.5, 1.5)
 
@@ -245,12 +260,18 @@ class Dispersion:
         samples: One entry per scattered flight, in run order.
         scatter: The uncertainties the inputs were drawn from.
         seed: Random seed; the same seed gives the same flights.
+        tracks: Each flight's thinned path (:func:`ground_track`) by run
+            number, 0 being the nominal flight.
+        playbacks: Each flight as a viewer playback document by run number,
+            when :func:`monte_carlo` was asked to keep them.
     """
 
     nominal: Sample
     samples: tuple[Sample, ...]
     scatter: Scatter
     seed: int
+    tracks: dict[int, Track] = field(default_factory=dict, compare=False, repr=False)
+    playbacks: dict[int, dict[str, Any]] = field(default_factory=dict, compare=False, repr=False)
 
     def _column(self, name: str) -> Vector:
         return np.array([getattr(s, name) for s in self.samples], dtype=np.float64)
@@ -345,12 +366,47 @@ def draw_samples(site: LaunchSite, scatter: Scatter, runs: int, seed: int) -> li
     return samples
 
 
-_Job = tuple[Rocket, LaunchSite, Sample, float, float, bool]
+_Job = tuple[Rocket, LaunchSite, Sample, float, float, bool, bool]
+_Flown = tuple[Sample, Track, "dict[str, Any] | None"]
 
 
-def _fly(args: _Job) -> Sample:
-    """Fly one sample (a top-level function so worker processes can run it)."""
-    rocket, site, s, dt, descent_dt, airbrakes = args
+def ground_track(flight: Flight, points: int = TRACK_POINTS) -> Track:
+    """The flight path thinned to about ``points`` points, evenly spaced along it.
+
+    Spacing by distance travelled (not time) keeps the short, fast ascent as
+    well resolved as the long drift under the parachutes. Apogee and the last
+    point are always kept, so the track ends exactly at the landing.
+    """
+    if points < 2:
+        raise ValueError(f"a track needs at least 2 points, got {points}")
+    pos = flight.trajectory.position
+    if len(pos) <= points:
+        idx = np.arange(len(pos))
+    else:
+        step = np.linalg.norm(np.diff(pos, axis=0), axis=1)
+        s = np.concatenate([[0.0], np.cumsum(step)])
+        wanted = np.linspace(0.0, s[-1], points)
+        idx = np.unique(np.searchsorted(s, wanted).clip(0, len(pos) - 1))
+        top = int(np.argmax(pos[:, 2]))
+        idx = np.unique(np.concatenate([idx, [top, len(pos) - 1]]).astype(np.intp))
+    return tuple((float(p[0]), float(p[1]), float(p[2])) for p in pos[idx])
+
+
+def fly_sample(
+    rocket: Rocket,
+    site: LaunchSite,
+    s: Sample,
+    *,
+    dt: float = 0.02,
+    descent_dt: float = 0.25,
+    airbrakes: bool = True,
+) -> Flight:
+    """Fly one Monte Carlo draw again, exactly as :func:`monte_carlo` flew it.
+
+    Every input comes from the sample and the sensor noise is seeded by its
+    run number, so the result is the same flight that put this sample's dot on
+    the landing map.
+    """
     flown = rocket.perturbed(
         dry_mass=s.dry_mass,
         thrust=s.thrust,
@@ -367,7 +423,13 @@ def _fly(args: _Job) -> Sample:
         altitude=site.altitude,
         wind=wind,
     )
-    flight = simulate(flown, here, dt=dt, descent_dt=descent_dt, airbrakes=airbrakes, seed=s.run)
+    return simulate(flown, here, dt=dt, descent_dt=descent_dt, airbrakes=airbrakes, seed=s.run)
+
+
+def _fly(args: _Job) -> _Flown:
+    """Fly one sample (a top-level function so worker processes can run it)."""
+    rocket, site, s, dt, descent_dt, airbrakes, keep_playback = args
+    flight = fly_sample(rocket, site, s, dt=dt, descent_dt=descent_dt, airbrakes=airbrakes)
     landing = flight.landing
     top = flight.event("Apogee")
     a_east = a_north = math.nan
@@ -377,7 +439,7 @@ def _fly(args: _Job) -> Sample:
     if landing is not None:
         east, north = float(landing.position[0]), float(landing.position[1])
         speed = -float(landing.velocity[2])
-    return Sample(
+    sample = Sample(
         **{
             **asdict(s),
             "apogee": flight.apogee,
@@ -391,6 +453,12 @@ def _fly(args: _Job) -> Sample:
             "flight_time": flight.flight_time,
         }
     )
+    doc = None
+    if keep_playback:
+        from apogee.playback import playback  # playback imports the flight model; load late
+
+        doc = playback(flight)
+    return sample, ground_track(flight), doc
 
 
 def monte_carlo(
@@ -405,6 +473,7 @@ def monte_carlo(
     descent_dt: float = 0.25,
     progress: Callable[[int, int], None] | None = None,
     airbrakes: bool = True,
+    playbacks: bool = False,
 ) -> Dispersion:
     """Fly ``rocket`` ``runs`` times with scattered inputs.
 
@@ -422,6 +491,9 @@ def monte_carlo(
         progress: Called as ``progress(done, total)`` after each flight.
         airbrakes: Fly the airbrakes of a rocket that has them (each run with
             its own sensor noise); ``False`` keeps them stowed.
+        playbacks: Keep every flight as a viewer playback document
+            (:attr:`Dispersion.playbacks`), about 100 kB of JSON each, so a
+            landing on the map can be replayed in 3D.
     """
     site = site or LaunchSite()
     scatter = scatter or Scatter()
@@ -437,18 +509,30 @@ def monte_carlo(
         drag=1.0,
         parachute_cd=1.0,
     )
-    jobs = [(rocket, site, s, dt, descent_dt, airbrakes) for s in [nominal_in, *samples]]
+    jobs = [(rocket, site, s, dt, descent_dt, airbrakes, playbacks) for s in [nominal_in, *samples]]
     workers = workers or min(8, os.cpu_count() or 1)
     results: list[Sample] = []
+    tracks: dict[int, Track] = {}
+    docs: dict[int, dict[str, Any]] = {}
     total = len(jobs)
-    for i, result in enumerate(_map(jobs, workers), start=1):
-        results.append(result)
+    for i, (sample, track, doc) in enumerate(_map(jobs, workers), start=1):
+        results.append(sample)
+        tracks[sample.run] = track
+        if doc is not None:
+            docs[sample.run] = doc
         if progress is not None:
             progress(i, total)
-    return Dispersion(nominal=results[0], samples=tuple(results[1:]), scatter=scatter, seed=seed)
+    return Dispersion(
+        nominal=results[0],
+        samples=tuple(results[1:]),
+        scatter=scatter,
+        seed=seed,
+        tracks=tracks,
+        playbacks=docs,
+    )
 
 
-def _map(jobs: Sequence[_Job], workers: int) -> Iterator[Sample]:
+def _map(jobs: Sequence[_Job], workers: int) -> Iterator[_Flown]:
     if workers <= 1 or len(jobs) <= 2:
         yield from map(_fly, jobs)
         return

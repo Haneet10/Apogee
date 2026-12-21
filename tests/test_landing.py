@@ -318,3 +318,99 @@ def test_into_wind_leans_the_rail_upwind(tmp_path):
         == 0
     )
     assert "tilted 3° to W" in out.getvalue()
+
+
+# --- Tracks and replays (the viewer's range map) -----------------------------------
+
+
+def test_every_run_has_a_track_that_ends_at_its_landing(dispersion):
+    assert set(dispersion.tracks) == {0, *(s.run for s in dispersion.samples)}
+    for s in dispersion.samples:
+        track = dispersion.tracks[s.run]
+        assert 10 <= len(track) <= 42
+        assert track[0][2] == pytest.approx(0.0, abs=1.0)  # on the rail
+        e, n, u = track[-1]
+        assert (e, n) == pytest.approx((s.east, s.north), abs=1e-6)
+        assert u == pytest.approx(0.0, abs=1e-6)
+        # apogee is always one of the kept points
+        assert max(p[2] for p in track) == pytest.approx(s.apogee, abs=1e-6)
+
+
+def test_ground_track_spaces_points_along_the_path(kestrel):
+    from apogee.montecarlo import ground_track
+
+    flight = simulate(kestrel, LaunchSite(wind=Wind(speed=4.0, direction=270.0)), **FAST)
+    track = np.array(ground_track(flight, points=30))
+    gaps = np.linalg.norm(np.diff(track, axis=0), axis=1)
+    path = np.linalg.norm(np.diff(flight.trajectory.position, axis=0), axis=1).sum()
+    # no gap is much longer than an even share of the path (apogee may split one)
+    assert gaps.max() < 1.6 * path / 29
+    with pytest.raises(ValueError, match="at least 2"):
+        ground_track(flight, points=1)
+
+
+def test_fly_sample_replays_the_same_flight(kestrel, dispersion):
+    from apogee.montecarlo import fly_sample
+
+    site = LaunchSite(wind=Wind(speed=4.0, direction=270.0))
+    s = dispersion.samples[4]
+    again = fly_sample(kestrel, site, s, **FAST)
+    assert again.apogee == pytest.approx(s.apogee, abs=1e-9)
+    landing = again.landing
+    assert landing is not None
+    assert float(landing.position[0]) == pytest.approx(s.east, abs=1e-9)
+
+
+def test_dispersion_map_carries_tracks_and_replay_links(dispersion):
+    doc = dispersion_map(
+        dispersion,
+        rocket="Kestrel",
+        site={"wind": {}},
+        replays={0: "r/run-000.json", 3: "r/run-003.json"},
+    )
+    assert doc["version"] == 2
+    runs = {r["run"]: r for r in doc["runs"]}
+    assert runs[3]["replay"] == "r/run-003.json" and "replay" not in runs[2]
+    assert doc["nominal"]["replay"] == "r/run-000.json"
+    last = runs[5]["track"][-1]
+    assert last[:2] == [round(runs[5]["east"]), round(runs[5]["north"])]
+    assert all(isinstance(v, int) for p in runs[5]["track"] for v in p)
+
+
+def test_cli_writes_replays_next_to_the_map(tmp_path):
+    out = io.StringIO()
+    path = tmp_path / "site" / "landing.json"
+    path.parent.mkdir()
+    code = main(
+        [
+            "dispersion",
+            "--wind",
+            "4",
+            "--runs",
+            "3",
+            "--workers",
+            "1",
+            "--dt",
+            "0.05",
+            "-o",
+            "none",
+            "--map",
+            str(path),
+            "--replays",
+            str(tmp_path / "site" / "runs"),
+        ],
+        out=out,
+    )
+    assert code == 0, out.getvalue()
+    assert "Wrote 4 replayable flights" in out.getvalue()
+    doc = json.loads(path.read_text())
+    assert doc["runs"][0]["replay"] == "runs/run-001.json"
+    flight = json.loads((path.parent / doc["runs"][0]["replay"]).read_text())
+    assert flight["format"] == "apogee-flight"
+    assert flight["summary"]["apogee"] == pytest.approx(doc["runs"][0]["apogee"], abs=0.1)
+
+
+def test_cli_replays_need_a_map(capsys):
+    code = main(["dispersion", "--runs", "2", "--replays", "x", "-o", "none"], out=io.StringIO())
+    assert code != 0
+    assert "--map" in capsys.readouterr().err

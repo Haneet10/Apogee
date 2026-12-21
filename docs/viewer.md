@@ -24,11 +24,13 @@ with the File API; nothing is uploaded.
 | Attitude | The rocket's real outline (nose profile, body sections, fins) tilted to its pitch from vertical, with the CG and CP where they are at that moment; a canopy once a parachute is open |
 | Flight data | Altitude, speed, acceleration (and airbrake extension, for airbrake flights) against time. **Auto** shows the ascent, then eases out to the whole flight after apogee; **Ascent** and **Whole flight** pin either range. Drag across a plot to scrub |
 | Events | Every event with its time and altitude; select one to jump to it |
+| Landing zone | A range map of a Monte Carlo batch (`apogee dispersion --map`): a survey grid in kilometres from the pad, the recovery field hatched with its name and area, the landing-probability density shaded under the 1σ, 2σ and 3σ ellipses (labelled with what each should hold), every landing as a dot (ringed in the signal colour when it falls outside the field), the nominal landing as a diamond, the pad, a north arrow, a scale bar and a wind rose of the surface winds the batch was flown in. Hover, tap or focus a landing to draw its path over the ground (climb in the signal colour, drift under the canopies in ink, apogee marked) and the walk from the pad, tagged with its distance and compass point. Beside it: the share of landings in the field, the 95 % recovery radius, the 2σ ellipse size and the apogee spread; the selected run's apogee, drift, wind, rail angle and impulse; every landing in a list, farthest first. **Replay this flight in 3D** (or double-click the dot, or `Enter`) loads that exact flight into the views above |
 | Stability | A station diagram of the airframe on its side with a metre ruler: the CG marker walks forward from its loaded position (a hairline shows how far) as the propellant burns, the CP moves with Mach number, a dashed ghost ring shows where the angle of attack pulls the CP, and a dimension line gives the margin in calibres. Below it, static margin against time from ignition to apogee, with the margin at the flight's own angle of attack in the signal colour, the marginal band under 1 cal tinted, the 3 cal overstable line, rail exit, burnout and max q marked, the lowest margin labelled, and the time outside the window that counts shaded. Drag across it to scrub. Beside it: the verdict, the margin, CG and CP now, the margin off the rail, lowest, at burnout and at max q, and a plain-English note on the crosswind moment off the rail. The HUD shows the margin too. Files written before Apogee 0.2 have no stability data and the panel stays hidden |
 
 Controls: drag the 3D view to orbit, scroll or pinch to zoom, double-click (or `R`) to reset, `C` to cycle the cameras.
 `Space` plays and pauses, `←` `→` step 1 s (`Shift` for 10 s), `,` `.` jump between events,
-`1`–`4` pick 1×, 4×, 16× or 64×. Playback defaults to real time. With
+`1`–`4` pick 1×, 4×, 16× or 64×. On the landing map, the arrow keys step through the
+landings farthest first, `Enter` replays the selected one and `Escape` clears it. Playback defaults to real time. With
 `prefers-reduced-motion` the page opens paused at apogee and the camera and axes move
 without easing.
 
@@ -51,6 +53,25 @@ without easing.
   every frame; nothing blinks.
 - **Plots stay cheap.** Each plot has a static canvas (grid, events, the whole series) and
   an overlay (the flown part and the cursor), so a playback frame redraws only the overlay.
+
+## The landing map
+
+The page fetches `flights/landing.json` (and the replays in `flights/landing/`) only when
+the visitor scrolls near the map; the Pages workflow writes them with
+
+```bash
+apogee dispersion --wind-profile examples/winds-aloft.csv --field examples/sod-farm.csv \
+  --runs 100 -o none --map viewer/flights/landing.json --replays viewer/flights/landing
+```
+
+**Open flight** also takes a map file; its replays then have to be opened one by one
+(the browser cannot reach the files next to it). The map is drawn on two canvases: the
+base (grid, density, field, ellipses, dots) is redrawn only on resize or theme change, and
+the overlay (one path, the walk and the tag) fades in over 180 ms when the focus moves.
+The density is the file's probability grid painted one pixel a cell and scaled up with
+smoothing, shaded by the square root of probability so the tails stay visible. Pure
+helpers (parsing, the wind rose bins, fitting the view, hit-testing, the facts) are in
+`viewer/js/landing.js` and tested by `node --test tests/viewer`.
 
 ## The playback file
 

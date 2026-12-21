@@ -9,6 +9,9 @@
 ``apogee stability [ROCKET]``
     The static margin through the flight: CG and CP at each event, the
     minimum and when it happens, max dynamic pressure, and a margin trace.
+``apogee import DESIGN.ork``
+    Translate an OpenRocket design into a rocket YAML file, listing what was
+    approximated or left out, with its mass, CG, CP and margin.
 
 These live apart from :mod:`apogee.cli` to keep each file readable; the
 parsers are added by :func:`add_parsers`.
@@ -26,14 +29,66 @@ from typing import TextIO
 import numpy as np
 
 from apogee import cli
+from apogee.aero import Aerodynamics
 from apogee.environment import LaunchSite
 from apogee.flight import FlightError, simulate
 from apogee.motors import CatalogEntry, MotorCatalog, MotorNotFoundError, resolve_motor
+from apogee.openrocket import read_ork
 from apogee.pick import MIN_RAIL_EXIT_SPEED, PickResult, pick_motors
 from apogee.rocket import Rocket, RocketFileError, load_rocket
 from apogee.stability import MARGINAL, OVERSTABLE, StabilityHistory, stability_history
 
 __all__ = ["add_parsers", "margin_trace"]
+
+
+def _cmd_import(args: argparse.Namespace, out: TextIO) -> int:
+    source = Path(args.file)
+    try:
+        imported = read_ork(source)
+        rocket = imported.rocket()
+    except (FileNotFoundError, RocketFileError) as exc:
+        return cli._error(exc)
+    target = Path(args.output) if args.output else Path(source.stem.replace(" ", "_") + ".yaml")
+    if target.resolve() == source.resolve():
+        return cli._error("the output would overwrite the .ork file; give -o another name")
+
+    motor = rocket.motor
+    motor_text = f"{motor.manufacturer} {motor.designation}" if motor else "no motor"
+    out.write(f"{rocket.name}  ·  from {source.name} ({imported.creator})\n")
+    out.write(
+        f"{len(rocket.parts)} parts  ·  {rocket.length * 1000:,.0f} mm long  ·  "
+        f"{rocket.diameter * 1000:.0f} mm across  ·  {motor_text}\n\n"
+    )
+    dry = rocket.dry_mass_properties()
+    rows = [["Dry mass", f"{dry.mass:,.3f}", "kg"], ["Dry CG", f"{dry.cg * 1000:,.0f}", "mm"]]
+    if motor is not None:
+        wet = rocket.mass_properties(0.0)
+        cp = Aerodynamics(rocket).center_of_pressure(0.3)
+        margin = (cp - wet.cg) / rocket.diameter
+        rows += [
+            ["Liftoff mass", f"{wet.mass:,.3f}", "kg"],
+            ["Liftoff CG", f"{wet.cg * 1000:,.0f}", "mm"],
+            ["CP at Mach 0.3", f"{cp * 1000:,.0f}", "mm"],
+            ["Static margin", f"{margin:.2f}", "cal"],
+        ]
+    cli._table([("Imported", ""), ("Value", ""), ("Unit", "")], rows, out, left=1)
+    out.write("\nCompare these with OpenRocket's own CG, CP and mass for the same design.\n")
+    if imported.notes:
+        out.write("\nApproximated or left out:\n")
+        for n in imported.notes:
+            out.write(f"  - {n}\n")
+    if args.output == "-":
+        out.write("\n" + imported.yaml())
+        return 0
+    try:
+        target.write_text(imported.yaml(), encoding="utf-8")
+    except OSError as exc:
+        return cli._error(f"cannot write {target}: {exc.strerror or exc}")
+    out.write(f"\nWrote {target}. Fly it with:  apogee simulate {target}\n")
+    if motor is None:
+        out.write("Add a `motor:` section first (see `apogee motors`).\n")
+    return 0
+
 
 _MARK = {"ok": " ", "warn": "!", "fail": "✗"}
 
@@ -536,7 +591,7 @@ def _add_motor_dir(cmd: argparse.ArgumentParser) -> None:
 
 
 def add_parsers(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    """Add ``motors``, ``pick`` and ``stability`` to the ``apogee`` parser."""
+    """Add ``motors``, ``pick``, ``stability`` and ``import`` to the ``apogee`` parser."""
     mots = sub.add_parser(
         "motors",
         help="search the motor catalogue",
@@ -619,3 +674,21 @@ def add_parsers(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-a
     stab.add_argument("--csv", metavar="FILE", help="also write the margin at every step")
     _add_motor_dir(stab)
     stab.set_defaults(handler=_cmd_stability)
+
+    imp = sub.add_parser(
+        "import",
+        help="translate an OpenRocket design (.ork) into a rocket file",
+        description="Read an OpenRocket design (zipped or plain .ork) into Apogee's rocket "
+        "model and write it as a YAML rocket file. Lists every part it approximated or left "
+        "out. Every command also reads .ork files directly, e.g. apogee simulate design.ork.",
+        epilog="examples:  apogee import examples/kestrel.ork   ·   "
+        "apogee import my_design.ork -o my_rocket.yaml",
+    )
+    imp.add_argument("file", metavar="DESIGN", help="OpenRocket design (.ork)")
+    imp.add_argument(
+        "-o",
+        "--output",
+        metavar="YAML",
+        help="where to write the rocket file (default: <design>.yaml here; '-' prints it)",
+    )
+    imp.set_defaults(handler=_cmd_import)

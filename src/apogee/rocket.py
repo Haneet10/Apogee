@@ -38,10 +38,12 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import yaml
 
 from apogee.avionics import FlightComputerSettings
 from apogee.components import (
+    FIN_CROSS_SECTIONS,
     Airbrakes,
     BodyTube,
     Component,
@@ -54,6 +56,7 @@ from apogee.components import (
     Parachute,
     Ring,
 )
+from apogee.dragcurve import DragCurve, DragCurveError, load_drag_curve
 from apogee.motor import Motor, MotorFileError, load_motor
 from apogee.motors import MotorCatalog, MotorNotFoundError, common_name
 from apogee.units import UnitError, parse_density, parse_length, parse_mass
@@ -155,6 +158,8 @@ class Rocket:
         dry_mass_scale: Multiplier on the airframe's mass and inertia (CG kept),
             for Monte Carlo scatter; 1 for the rocket as built.
         drag_scale: Multiplier on the zero-lift drag coefficient; 1 as modelled.
+        drag_curve: Measured or external Cd against Mach that replaces the
+            drag build-up (see :mod:`apogee.dragcurve`), or ``None``.
         flight_computer: Airbrake flight-computer settings, if any.
         motor_overhang: How far the motor sticks out of the mount's aft end [m].
     """
@@ -171,6 +176,7 @@ class Rocket:
     drag_scale: float = 1.0
     flight_computer: FlightComputerSettings | None = None
     motor_overhang: float = 0.0
+    drag_curve: DragCurve | None = None
 
     @property
     def length(self) -> float:
@@ -491,11 +497,17 @@ def _child(kind: str, data: object, where: str, parent: BodyTube) -> tuple[Compo
             _COMMON
             | _PLACE
             | {"count", "root_chord", "tip_chord", "span", "sweep", "thickness"}
-            | {"material", "density"},
+            | {"material", "density", "cross_section"},
         )
         count = int(s.number("count", 3))
         if not 2 <= count <= 8:
             raise RocketFileError(f"{where}.count: use 2 to 8 fins, got {count}")
+        edges = str(s.data.get("cross_section", "rounded")).strip().lower()
+        if edges not in FIN_CROSS_SECTIONS:
+            raise RocketFileError(
+                f"{where}.cross_section: {edges!r} is not one of {', '.join(FIN_CROSS_SECTIONS)} "
+                "(how the fin edges are finished; rounded if sanded round)"
+            )
         part: Component = FinSet(
             name=s.text("name", "Fins"),
             length=s.length("root_chord"),
@@ -506,6 +518,7 @@ def _child(kind: str, data: object, where: str, parent: BodyTube) -> tuple[Compo
             thickness=s.length("thickness"),
             density=s.density(),
             body_radius=0.5 * parent.diameter,
+            cross_section=edges,
             mass_override=s.mass_override(),
         )
     elif kind == "inner_tube":
@@ -626,7 +639,7 @@ def rocket_from_dict(data: object, base_dir: Path | None = None) -> Rocket:
     top = _Spec(
         data,
         "rocket",
-        {"name", "description", "finish", "motor", "components", "flight_computer"},
+        {"name", "description", "finish", "motor", "components", "flight_computer", "drag_curve"},
     )
     components = top.data.get("components")
     if not isinstance(components, list) or not components:
@@ -669,6 +682,7 @@ def rocket_from_dict(data: object, base_dir: Path | None = None) -> Rocket:
     motor, motor_pos, overhang = _motor(top, parts, base_dir, warnings)
     finish, roughness = _finish(top)
     computer = _flight_computer(top)
+    drag_curve = _drag_curve(top, base_dir)
     brakes = [p for p in parts if isinstance(p.component, Airbrakes)]
     if len(brakes) > 1:
         raise RocketFileError("rocket: only one airbrake module is supported")
@@ -685,6 +699,43 @@ def rocket_from_dict(data: object, base_dir: Path | None = None) -> Rocket:
         roughness=roughness,
         flight_computer=computer,
         motor_overhang=overhang,
+        drag_curve=drag_curve,
+    )
+
+
+def _drag_curve(top: _Spec, base_dir: Path | None) -> DragCurve | None:
+    """``drag_curve: file.csv`` or ``drag_curve: {mach: [...], cd: [...]}``."""
+    if not top.has("drag_curve"):
+        return None
+    raw = top.data["drag_curve"]
+    try:
+        if isinstance(raw, str):
+            path = Path(raw).expanduser()
+            if not path.is_absolute() and base_dir is not None:
+                path = base_dir / path
+            return load_drag_curve(path)
+        if isinstance(raw, dict):
+            unknown = set(raw) - {"mach", "cd", "cd_thrusting", "source"}
+            if unknown:
+                raise DragCurveError(
+                    f"unknown key {sorted(unknown)[0]!r}; use mach, cd and optionally cd_thrusting"
+                )
+            if not isinstance(raw.get("mach"), list) or not isinstance(raw.get("cd"), list):
+                raise DragCurveError("give 'mach' and 'cd' as lists of numbers")
+            burn = raw.get("cd_thrusting")
+            if burn is not None and not isinstance(burn, list):
+                raise DragCurveError("'cd_thrusting' must be a list of numbers")
+            try:
+                mach = np.array([float(v) for v in raw["mach"]])
+                coast = np.array([float(v) for v in raw["cd"]])
+                thrusting = None if burn is None else np.array([float(v) for v in burn])
+            except (TypeError, ValueError):
+                raise DragCurveError("'mach' and 'cd' must hold numbers only") from None
+            return DragCurve(mach, coast, thrusting, str(raw.get("source", "rocket file")))
+    except (FileNotFoundError, DragCurveError) as exc:
+        raise RocketFileError(f"drag_curve: {exc}") from None
+    raise RocketFileError(
+        "drag_curve: give a CSV file name (mach, cd columns) or a mapping with mach and cd lists"
     )
 
 
@@ -899,7 +950,9 @@ def _motor(
         raw = {"name": raw}
     s = _Spec(raw, "motor", {"file", "designation", "overhang", "name"})
     if s.has("file") and s.has("name"):
-        raise RocketFileError("motor: give 'file' (an .eng path) or 'name' (catalogue), not both")
+        raise RocketFileError(
+            "motor: give 'file' (an .eng or .rse path) or 'name' (catalogue), not both"
+        )
     if s.has("name"):
         try:
             motor = MotorCatalog.load().get(str(s.data["name"])).motor
@@ -916,7 +969,7 @@ def _motor(
     else:
         raise RocketFileError(
             "motor: add 'name' (from `apogee motors`, e.g. Cesaroni M1670) "
-            "or 'file' (a RASP .eng thrust curve)"
+            "or 'file' (a RASP .eng or RockSim .rse thrust curve)"
         )
     warnings.extend(motor.warnings)
 

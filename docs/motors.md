@@ -14,7 +14,7 @@ apogee motor L2200G                 # one motor in detail, with its thrust curve
 
 Sixteen motors ship with Apogee: K to M class in 54, 75 and 98 mm cases from Cesaroni, AeroTech and Animal Motor Works. The thrust curves are the manufacturers' certification data as published on thrustcurve.org, taken unchanged from RocketPy's data folder (MIT licence); provenance is in [`src/apogee/data/motors/README.md`](../src/apogee/data/motors/README.md).
 
-Add your own `.eng` files without touching the package: put them in a folder and set `APOGEE_MOTOR_PATH` (several folders separated by `:`, or `;` on Windows), or pass `--motor-dir DIR` to any command. A file that cannot be read is skipped with a warning rather than stopping the rest.
+Add your own `.eng` or `.rse` (RockSim) files without touching the package: put them in a folder and set `APOGEE_MOTOR_PATH` (several folders separated by `:`, or `;` on Windows), or pass `--motor-dir DIR` to any command. A file that cannot be read is skipped with a warning rather than stopping the rest.
 
 Motors are found by the name people use: the impulse letter and average thrust (`M1670`), with the propellant suffix if it has one (`K1000T`), optionally with the maker (`Cesaroni M1670`, `CTI M1670`, `AeroTech L2200G`). An exact short name wins over a longer one that contains it (`K400` is Cesaroni's, `K400C` AeroTech's); a name that picks out several motors, or none, gets the list or the closest names back.
 
@@ -53,14 +53,13 @@ For Kestrel (75 mm mount, 815 mm of room):
    Motor               Ø  Impulse  Apogee  Mach   Max  Off rail   T/W  Margin  Drift
                     [mm]    [N·s]     [m]         [g]     [m/s]         [cal]    [m]
 ─  ───────────────  ────  ───────  ──────  ────  ────  ────────  ────  ──────  ─────
-!  AeroTech M650W     75    6,006   5,475  1.16  11.5      32.5   4.9    2.51      0
-→  Cesaroni M1670     75    6,026   4,857  1.52  19.2      40.5  14.4    2.38      0
-   AeroTech L2200G    75    5,104   4,104  1.40  31.7      48.6  20.7    2.39      0
-   Cesaroni L851      75    3,679   3,226  1.01  10.0      28.4   9.1    2.45      0
-   AeroTech K1000T    75    2,497   2,302  0.82  13.5      35.4  12.3    3.11      0
+!  AeroTech M650W     75    6,006   5,570  1.17  11.5      32.5   4.9    2.51      0
+→  Cesaroni M1670     75    6,026   4,938  1.53  19.2      40.5  14.4    2.38      0
+   AeroTech L2200G    75    5,104   4,168  1.41  31.8      48.6  20.7    2.39      0
+   Cesaroni L851      75    3,679   3,268  1.02  10.1      28.4   9.1    2.45      0
 ```
 
-The M650W and M1670 carry the same impulse, yet the long, slow M650W goes 600 m higher: it spends its energy at lower speed, where drag is far smaller (Mach 1.16 at most against 1.52). It also only just clears the thrust-to-weight advice, which is why it is flagged and the M1670 gets the arrow.
+The M650W and M1670 carry the same impulse, yet the long, slow M650W goes 600 m higher: it spends its energy at lower speed, where drag is far smaller (Mach 1.17 at most against 1.53). It also only just clears the thrust-to-weight advice, which is why it is flagged and the M1670 gets the arrow.
 
 ### Checks
 

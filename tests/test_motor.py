@@ -179,3 +179,73 @@ def test_malformed_files_say_what_is_wrong(text, message):
 def test_missing_file(tmp_path):
     with pytest.raises(FileNotFoundError, match="motor file not found"):
         load_motor(tmp_path / "nope.eng")
+
+
+# --- RockSim .rse ----------------------------------------------------------------
+
+M1670_RSE = """<engine-database>
+  <engine-list>
+    <engine code="M1670" mfg="Cesaroni" dia="75." len="757." initWt="5231."
+            propWt="3101." delays="0" Itot="6026.">
+      <comments>Same points as examples/motors/Cesaroni_M1670.eng</comments>
+      <data>
+{rows}
+      </data>
+    </engine>
+  </engine-list>
+</engine-database>
+"""
+
+
+def m1670_rse() -> str:
+    eng = load_motor(EXAMPLE)
+    rows = "\n".join(
+        f'        <eng-data t="{t}" f="{f}" m="0" cg="378"/>'
+        for t, f in zip(eng.time, eng.thrust, strict=True)
+    )
+    return M1670_RSE.format(rows=rows)
+
+
+def test_rse_and_eng_copies_of_a_motor_fly_the_same(tmp_path):
+    from apogee.motor import parse_rse
+
+    eng = load_motor(EXAMPLE)
+    (rse,) = parse_rse(m1670_rse())
+    assert rse.designation == "M1670" and rse.manufacturer == "Cesaroni"
+    assert rse.diameter == pytest.approx(eng.diameter)
+    assert rse.length == pytest.approx(eng.length)
+    assert rse.loaded_mass == pytest.approx(eng.loaded_mass)
+    assert rse.propellant_mass == pytest.approx(eng.propellant_mass)
+    assert rse.total_impulse == pytest.approx(eng.total_impulse)
+    for t in (0.05, 1.0, 3.35):
+        assert rse.thrust_at(t) == pytest.approx(eng.thrust_at(t))
+        assert rse.mass_at(t) == pytest.approx(eng.mass_at(t))
+    path = tmp_path / "M1670.rse"
+    path.write_text(m1670_rse())
+    assert load_motor(path).total_impulse == pytest.approx(eng.total_impulse)
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("<engine-database/>", "no motor found"),
+        ("<engine-database", "bad XML"),
+        ('<engine dia="24" len="70" initWt="20" propWt="10"/>', "no code="),
+        ('<engine code="X1" len="70" initWt="20" propWt="10"/>', "no dia="),
+        ('<engine code="X1" dia="24" len="70" initWt="10" propWt="20"/>', "may be swapped"),
+        (
+            '<engine code="X1" dia="24" len="70" initWt="20" propWt="10"><data/></engine>',
+            "no <eng-data>",
+        ),
+        (
+            '<engine code="X1" dia="24" len="70" initWt="20" propWt="10"><data>'
+            '<eng-data t="0.5" f="3"/><eng-data t="0.4" f="0"/></data></engine>',
+            "times must increase",
+        ),
+    ],
+)
+def test_bad_rse_files_say_what_to_fix(text, message):
+    from apogee.motor import parse_rse
+
+    with pytest.raises(MotorFileError, match=message):
+        parse_rse(text)

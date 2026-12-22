@@ -21,7 +21,7 @@ Quick use::
     >>> round(aero.stability_margin(t=0.0), 2)         # calibres, at liftoff
     2.28
     >>> round(aero.drag(mach=0.5).total, 3)             # Cd at Mach 0.5, sea level, coasting
-    0.513
+    0.502
 
 Method
 ------
@@ -95,9 +95,11 @@ __all__ = [
     "ComponentLift",
     "DragBreakdown",
     "base_drag_coefficient",
+    "fin_edge_drag",
     "fin_leading_edge_drag",
     "skin_friction_coefficient",
     "slender_body_wave_drag",
+    "stagnation_pressure_drag",
 ]
 
 #: Galejs's cross-flow factor for body lift at angle of attack.
@@ -172,6 +174,54 @@ def fin_leading_edge_drag(mach: float) -> float:
     if mach < 1.0:
         return 1.0 - 1.785 * (mach - 0.9)
     return 1.214 - 0.502 / mach**2 + 0.1095 / mach**4
+
+
+def stagnation_pressure_drag(mach: float) -> float:
+    """Drag of a blunt, flat face square to the flow, on its frontal area.
+
+    ``0.85 q_stag / q``, the stagnation pressure behind a normal shock relative
+    to the free-stream dynamic pressure (Hoerner, *Fluid-Dynamic Drag*, 1965;
+    Niskanen 2009, eqs. 3.86 and 3.87).
+
+    >>> round(stagnation_pressure_drag(0.0), 3), round(stagnation_pressure_drag(2.0), 3)
+    (0.85, 1.412)
+    """
+    if mach < 1.0:
+        ratio = 1.0 + mach**2 / 4.0 + mach**4 / 40.0
+    else:
+        ratio = 1.84 - 0.76 / mach**2 + 0.166 / mach**4 + 0.035 / mach**6
+    return 0.85 * ratio
+
+
+def fin_edge_drag(cross_section: str, mach: float) -> tuple[float, float]:
+    """Leading- and trailing-edge pressure drag of a fin, on its frontal area.
+
+    The edge shapes OpenRocket offers (Niskanen 2009, section 3.4.4):
+
+    * ``square``: a cut plate. The leading edge stops the flow like a blunt
+      face (:func:`stagnation_pressure_drag`); the trailing edge has full base
+      drag (:func:`base_drag_coefficient`).
+    * ``rounded``: sanded round edges. The leading edge follows
+      :func:`fin_leading_edge_drag`; the trailing edge has half the base drag.
+    * ``airfoil``: tapered edges; both terms vanish and only skin friction is left.
+
+    Returns:
+        ``(leading, trailing)``; the leading-edge term is for an unswept edge
+        and is scaled by ``cos² Λ`` with the sweep.
+
+    >>> [round(x, 3) for x in fin_edge_drag("square", 0.3)]
+    [0.869, 0.132]
+    >>> [round(x, 3) for x in fin_edge_drag("rounded", 0.3)]
+    [0.04, 0.066]
+    """
+    if cross_section == "airfoil":
+        return 0.0, 0.0
+    base = base_drag_coefficient(mach)
+    if cross_section == "square":
+        return stagnation_pressure_drag(mach), base
+    if cross_section == "rounded":
+        return fin_leading_edge_drag(mach), 0.5 * base
+    raise ValueError(f"unknown fin cross-section {cross_section!r}")
 
 
 def _cone_pressure_drag(mach: float, half_angle: float) -> float:
@@ -259,6 +309,8 @@ class DragBreakdown:
         base: Base drag of the tail.
         mach: Mach number these values are for.
         reynolds: Reynolds number based on the rocket's length.
+        table: Cd from the rocket's ``drag_curve``, when it has one; it then
+            replaces the build-up, whose terms stay here for comparison.
     """
 
     friction: float
@@ -267,11 +319,17 @@ class DragBreakdown:
     base: float
     mach: float
     reynolds: float
+    table: float | None = None
+
+    @property
+    def modelled(self) -> float:
+        """Apogee's own build-up: the sum of the four terms."""
+        return self.friction + self.nose + self.fin_pressure + self.base
 
     @property
     def total(self) -> float:
-        """Total zero-lift drag coefficient."""
-        return self.friction + self.nose + self.fin_pressure + self.base
+        """Zero-lift drag coefficient the flight uses: the table's, else the build-up."""
+        return self.modelled if self.table is None else self.table
 
 
 @dataclass(frozen=True)
@@ -285,6 +343,7 @@ class _Fins:
     thickness: float
     position: float  # nose tip to the root leading edge
     body_radius: float
+    cross_section: str = "rounded"
 
     @property
     def area(self) -> float:
@@ -363,6 +422,7 @@ class Aerodynamics:
                 thickness=p.component.thickness,
                 position=p.position,
                 body_radius=p.component.body_radius,
+                cross_section=p.component.cross_section,
             )
             for p in self.rocket.parts
             if isinstance(p.component, FinSet)
@@ -574,16 +634,12 @@ class Aerodynamics:
         )
         friction = cf * ((1.0 + 0.5 / fineness) * self.body_wetted_area + fin_wet) / a_ref
 
-        le = fin_leading_edge_drag(mach)
         base = base_drag_coefficient(mach)
-        fin_pressure = sum(
-            f.count
-            * f.thickness
-            * f.span
-            * (le * math.cos(f.leading_edge_sweep) ** 2 + base)
-            / a_ref
-            for f in self._fins
-        )
+        fin_pressure = 0.0
+        for f in self._fins:
+            le, te = fin_edge_drag(f.cross_section, mach)
+            edge = le * math.cos(f.leading_edge_sweep) ** 2 + te
+            fin_pressure += f.count * f.thickness * f.span * edge / a_ref
 
         tail = self._tubes[-1][1] if self._tubes else self._nose
         base_area = 0.25 * math.pi * tail.diameter**2
@@ -605,6 +661,11 @@ class Aerodynamics:
             base=base * base_area / a_ref,
             mach=mach,
             reynolds=reynolds,
+            table=(
+                None
+                if self.rocket.drag_curve is None
+                else self.rocket.drag_curve.cd(mach, thrusting=thrusting)
+            ),
         )
 
     # Damping ---------------------------------------------------------------------

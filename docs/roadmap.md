@@ -27,7 +27,7 @@ A second week that turns the simulator into a design tool: pick a motor, check s
 - [x] **Day 3 — Landing-zone map.** Monte Carlo upgrade: wind that varies with height (power law plus a layered profile from a file), launch-angle into the wind, 1/2/3-sigma ellipses and a landing-probability grid, `apogee dispersion --map` writing a JSON the viewer reads; per-run apogee and drift tables; recovery checks (field boundary from a polygon file, distance to the boundary at 95 %).
 - [x] **Day 4 — Landing map in the viewer.** A range-map view drawn for the subject: field boundary, ellipses, every landing as a dot, wind rose, pad and recovery-walk distance; hover and keyboard focus on runs; link from a landing dot to replaying that flight in 3D.
 - [x] **Day 5a — OpenRocket import.** Read `.ork` files (zipped, gzipped or plain XML) into Apogee's rocket model, so an OpenRocket design flies without retyping: `apogee import` writes a YAML file with notes on anything approximated, and every command reads `.ork` directly. Kestrel rebuilt in OpenRocket (`examples/kestrel.ork`) imports to the same rocket. Mapping and limits in `docs/openrocket.md`.
-- [ ] **Day 5b — OpenRocket cross-check.** Compare CP, CG, drag and the flight against OpenRocket's published method for Kestrel and the imported OpenRocket examples; settle the weathercocking gap noted in `docs/validation.md`; read the thrust curves embedded in `.ork` archives (RockSim `.rse`) so imported designs keep motors that are not in the catalogue.
+- [x] **Day 5b — OpenRocket cross-check.** OpenRocket 23.09 itself run headless (`validation/openrocket_reference.py`) on Kestrel and two of its own example designs: mass, CG, CP, CNα and drag from Mach 0.05 to 2.5, and the flights. Fin edge shapes (`cross_section`), `drag_curve` tables that replace the build-up, RockSim `.rse` thrust curves, and motors saved beside an `.ork` (OpenRocket stores only a motor's name, not its curve). Two importer bugs fixed (stale `auto` radii, a dropped stage override). Weathercocking gap settled: Apogee and OpenRocket agree; RocketPy is the outlier. Tables in `docs/validation.md`.
 - [ ] **Day 6 — Mission-control viewer flow.** A landing screen that explains the project in seconds and plays a flight; a design panel (motor picker, target apogee, wind) that re-flies in the browser from precomputed runs; phone layout from 375 px; light and dark themes; calm motion and reduced-motion support.
 - [ ] **Day 7 — Validation and release.** Validation tables for the motor finder, stability and dispersion; README with new screenshots and a usage guide; v2.0.0 release notes.
 
@@ -39,4 +39,8 @@ A second week that turns the simulator into a design tool: pick a motor, check s
 
 - [ ] Airbrake realism: barometer position error near Mach 1, non-standard atmosphere, servo dynamics and backlash (see `docs/airbrakes.md`, "What it leaves out").
 
-- [ ] OpenRocket cross-check: fly Kestrel in OpenRocket 23.09 (calm and 4 m/s crosswind) to settle the 146 m weathercocking gap between Apogee and RocketPy described in `docs/validation.md`.
+- [ ] Launch lugs and rail buttons as drag (OpenRocket gives a model rocket's lug 6 % of its Cd; see `docs/validation.md`).
+
+- [ ] Supersonic fin lift: compare Apogee's linear theory with OpenRocket's third-order method against wind-tunnel data and pick one (20 % apart at Mach 1.5).
+
+- [ ] Trace the 7 mm CG offset on OpenRocket's dual-deploy example (stage mass override placement).

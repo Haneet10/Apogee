@@ -42,6 +42,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 __all__ = [
+    "FIN_CROSS_SECTIONS",
     "Airbrakes",
     "BodyTube",
     "Component",
@@ -227,6 +228,10 @@ class BodyTube(Component):
         return hollow_cylinder(mass, ro, ri, self.length)
 
 
+FIN_CROSS_SECTIONS = ("rounded", "square", "airfoil")
+"""Fin edge shapes, as OpenRocket names them."""
+
+
 @dataclass(frozen=True, kw_only=True)
 class FinSet(Component):
     """Identical flat trapezoidal fins spaced evenly around a body tube.
@@ -239,6 +244,10 @@ class FinSet(Component):
         thickness: Plate thickness [m].
         density: Material density [kg/m³].
         body_radius: Outer radius of the tube the fins are mounted on [m].
+        cross_section: Edge shape, for the fins' pressure drag: ``"rounded"``
+            (sanded round edges, the usual hobby finish), ``"square"`` (plain cut
+            plate) or ``"airfoil"`` (sharp, tapered edges). See
+            :func:`apogee.aero.fin_edge_drag`.
     """
 
     count: int
@@ -248,6 +257,12 @@ class FinSet(Component):
     thickness: float
     density: float
     body_radius: float
+    cross_section: str = "rounded"
+
+    def __post_init__(self) -> None:
+        if self.cross_section not in FIN_CROSS_SECTIONS:
+            options = ", ".join(FIN_CROSS_SECTIONS)
+            raise ValueError(f"fin cross_section {self.cross_section!r} is not one of {options}")
 
     @property
     def root_chord(self) -> float:

@@ -16,16 +16,16 @@ Event                     Time  Altitude  Speed
                            [s]       [m]  [m/s]
 ──────────────────────  ──────  ────────  ─────
 Rail exit                 0.33       5.0   39.4
-Burnout                   3.90     1,137  463.3
-Airbrakes open            8.20     2,625  261.4
-Apogee                   25.57     4,402    2.1
+Burnout                   3.90     1,140  465.9
+Airbrakes open            8.30     2,670  262.4
+Apogee                   25.38     4,403    1.9
 ...
 
 Target apogee      4,400 m
-Reached            4,401.9 m (+1.9 m, +0.04 %)
-Without airbrakes  4,703 m (+303 m)
-Airbrakes          opened at 8.2 s, Mach 0.79; 15 % open on average, 18 % at most
-Drag learned       1.062 × the pre-flight drag model
+Reached            4,402.7 m (+2.7 m, +0.06 %)
+Without airbrakes  4,778 m (+378 m)
+Airbrakes          opened at 8.3 s, Mach 0.80; 19 % open on average, 22 % at most
+Drag learned       0.918 × the pre-flight drag model
 ```
 
 `--target 4200` changes the goal, `--no-airbrakes` flies the same rocket passively, and
@@ -44,25 +44,27 @@ apogee airbrakes --runs 100 --wind 4
 ```
 
 ```
+
                       Mean apogee  Mean miss  1σ miss  Worst miss  Within ±15 m
                               [m]        [m]      [m]         [m]
 ────────────────────  ───────────  ─────────  ───────  ──────────  ────────────
-Passive                     4,765     +365.3    212.7       878.2           1 %
-Airbrakes                   4,399       -0.6     10.1        99.5          99 %
-Airbrakes, reachable        4,401       +0.5      0.8         2.4         100 %
+Passive                     4,841     +440.7    216.6       964.6           0 %
+Airbrakes                   4,401       +0.6      5.8        47.0          98 %
+Airbrakes, reachable        4,401       +1.0      4.7        47.0          99 %
 
-The airbrakes cut the 1σ apogee scatter from 213 m to 10.1 m.
-2 of 100 flights could not reach the target even with the airbrakes stowed (they only add drag); the last row leaves them out.
+The airbrakes cut the 1σ apogee scatter from 217 m to 5.8 m.
+1 of 100 flights could not reach the target even with the airbrakes stowed (they only add drag); the last row leaves them out.
 ```
 
 The scatter is Apogee's default Monte Carlo set (see [`dispersion.md`](dispersion.md))
 plus ±10 % on the panels' own drag coefficient, which the flight computer is *not* told.
-Two of the hundred flights came out so short (a low-impulse reload, extra drag) that
+One of the hundred flights came out so short (a low-impulse reload, extra drag) that
 even stowed panels could not reach 4,400 m; the panels only add drag, so nothing could
-help them, and the last row leaves them out. Every flight that *could* reach the target
-landed within 2.4 m of it, including the hottest one (5,278 m passively), because the
-panels are sized with enough authority (fully open from Mach 0.8 they take nearly 1,000 m off Kestrel's
-apogee) for the 3σ spread.
+help it, and the last row leaves it out. All but one of the flights that *could* reach the
+target landed within 3 m of it. The exception is the hottest draw, 5,365 m passively and
+965 m over the target: fully open from Mach 0.8 the panels take a little over 900 m off
+Kestrel's apogee, so that flight runs out of authority and stops 47 m high. Sizing the
+panels for the 3σ spread means sizing them for that flight.
 
 ## Adding airbrakes to a rocket
 

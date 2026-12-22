@@ -78,10 +78,10 @@ def _cmd_import(args: argparse.Namespace, out: TextIO) -> int:
         for n in imported.notes:
             out.write(f"  - {n}\n")
     if args.output == "-":
-        out.write("\n" + imported.yaml())
+        out.write("\n" + imported.yaml(Path.cwd()))
         return 0
     try:
-        target.write_text(imported.yaml(), encoding="utf-8")
+        target.write_text(imported.yaml(target.resolve().parent), encoding="utf-8")
     except OSError as exc:
         return cli._error(f"cannot write {target}: {exc.strerror or exc}")
     out.write(f"\nWrote {target}. Fly it with:  apogee simulate {target}\n")
@@ -586,7 +586,7 @@ def _add_motor_dir(cmd: argparse.ArgumentParser) -> None:
         "--motor-dir",
         action="append",
         metavar="DIR",
-        help="also read .eng files from DIR (repeatable; APOGEE_MOTOR_PATH works too)",
+        help="also read .eng and .rse files from DIR (repeatable; APOGEE_MOTOR_PATH works too)",
     )
 
 
@@ -666,7 +666,9 @@ def add_parsers(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-a
     stab.add_argument(
         "file", metavar="ROCKET", nargs="?", help="rocket description (.yaml); default: example"
     )
-    stab.add_argument("--motor", metavar="NAME", help="fly a catalogue motor or .eng file instead")
+    stab.add_argument(
+        "--motor", metavar="NAME", help="fly a catalogue motor or .eng/.rse file instead"
+    )
     cli._add_site_arguments(stab)
     stab.add_argument(
         "--dt", type=float, default=0.01, metavar="S", help="6-DOF time step (default: 0.01)"

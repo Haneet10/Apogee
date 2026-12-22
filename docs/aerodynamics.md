@@ -18,7 +18,7 @@ from apogee.aero import Aerodynamics
 aero = Aerodynamics(load_rocket("examples/rocket.yaml"))
 aero.center_of_pressure()          # 1.990 m from the nose tip (Barrowman, Mach 0)
 aero.stability_margin(t=0.0)       # 2.28 calibres at liftoff
-aero.drag(mach=0.5).total          # 0.513, coasting at sea level
+aero.drag(mach=0.5).total          # 0.502, coasting at sea level
 aero.drag(0.5, thrusting=True)     # DragBreakdown(friction=…, base=…, …)
 aero.normal_force(alpha=0.1)       # (CN, x_cp) at 5.7° angle of attack
 aero.damping_coefficient(density=1.225, speed=100.0, cg=1.757)   # N·m·s/rad
@@ -109,8 +109,7 @@ is referred to `A_ref`.
 | Term | Model |
 |---|---|
 | Skin friction | `Cf = 1 / (1.50 ln Re − 5.6)²` (turbulent), or `0.032 (ε/L)^0.2` once the surface roughness `ε` dominates, whichever is larger. Compressibility: × `(1 − 0.1 M²)` subsonic, ÷ `(1 + 0.15 M²)^0.58` supersonic. Applied to the wetted area with factors `1 + 1/(2 f)` for body fineness `f = L/d` and `1 + 2 t/c̄` for fin thickness. |
-| Fin leading edges | Rounded: stagnation-pressure drag `(1 − M²)^−0.417 − 1` below Mach 0.9, Hoerner's fits above, × cos² of the leading-edge sweep, on the edges' frontal area. |
-| Fin trailing edges | Square: base drag on their frontal area. |
+| Fin edges | Set by `cross_section:` on the fins, as in OpenRocket. `rounded` (default): leading edge `(1 − M²)^−0.417 − 1` below Mach 0.9 and Hoerner's fits above; trailing edge half the base drag. `square`: leading edge the blunt-face stagnation drag `0.85 (1 + M²/4 + M⁴/40)` (Hoerner's supersonic fit above Mach 1); trailing edge the full base drag. `airfoil`: neither. Leading-edge terms × cos² of the sweep, all on the edges' frontal area. |
 | Base | `0.12 + 0.13 M²` below Mach 1, `0.25 / M` above. While the motor burns its exhaust fills the nozzle area, so that part of the base has no base drag (`Cd burn` in the CLI). |
 | Nose pressure | Cone: `0.8 sin²φ` subsonic, Hoerner's supersonic cone value above Mach 1.3, linear between. Smooth pointed shapes: zero below Mach 0.8, then the slender-body wave drag below, blended in with a smooth cubic step between Mach 0.8 and 1.2. |
 
@@ -128,6 +127,31 @@ rocket file:
 
 or any height, such as `finish: 35um`. For a rocket of Kestrel's size the
 finish usually limits skin friction, which is why sanding and painting pay off.
+
+### Your own drag numbers
+
+A drag table measured in a wind tunnel, computed by CFD, fitted to flight data or
+exported from another program replaces the build-up for every flight:
+
+```yaml
+drag_curve: my-cd.csv     # columns: mach, cd, and optionally cd_thrusting
+```
+
+or inline as `drag_curve: {mach: [0.1, 0.9, 1.2], cd: [0.48, 0.60, 0.57]}`. Values
+are interpolated in Mach and held flat past either end; without a `cd_thrusting`
+column the same Cd is used while the motor burns. Airbrake drag still adds on top
+and Monte Carlo drag scatter still scales it. `apogee aero` keeps printing the
+build-up beside it, so the two can be compared. The OpenRocket cross-check in
+[`validation.md`](validation.md#validation-against-openrocket) uses this to fly
+Kestrel on OpenRocket's own Cd.
+
+### Checked against OpenRocket
+
+OpenRocket 23.09, run on the same design, gives Kestrel's power-off Cd within 1 %
+of Apogee's from Mach 0.1 to 1.2 and within 2 % up to Mach 2.5, and the same
+centre of pressure and normal-force slope to 0.1 % below Mach 0.8. Tables and the
+two places the methods differ (base drag while the motor burns, fin lift above
+Mach 1.3) are in [`validation.md`](validation.md#validation-against-openrocket).
 
 ### Wave drag of smooth noses
 

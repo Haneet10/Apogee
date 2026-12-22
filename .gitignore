@@ -12,3 +12,7 @@ out/
 
 # built by the Pages workflow (apogee simulate --json)
 viewer/flights/
+
+# OpenRocket jar and the example designs, downloaded by validation/openrocket_reference.py
+validation/.cache/
+!validation/**/*.csv

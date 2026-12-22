@@ -44,6 +44,7 @@ from __future__ import annotations
 import gzip
 import io
 import math
+import os
 import xml.etree.ElementTree as ET
 import zipfile
 from collections import Counter
@@ -99,21 +100,39 @@ class OrkImport:
         notes: What was approximated or left out, one sentence each.
         source: Name of the ``.ork`` file.
         creator: The program that wrote it, e.g. ``"OpenRocket 23.09"``.
+        base_dir: Folder of the ``.ork`` file; a motor found there as an
+            ``.eng`` or ``.rse`` file is referenced relative to it.
     """
 
     design: dict[str, Any]
     notes: list[str] = field(default_factory=list)
     source: str = "design.ork"
     creator: str = "OpenRocket"
+    base_dir: Path | None = None
 
     def rocket(self) -> Rocket:
         """Build the rocket; the import notes join its warnings."""
-        rocket = rocket_from_dict(self.design)
+        rocket = rocket_from_dict(self.design, self.base_dir)
         extra = tuple(f"from {self.source}: {n}" for n in self.notes)
         return _with_warnings(rocket, extra)
 
-    def yaml(self) -> str:
-        """The design as a rocket YAML file, headed by the import notes."""
+    def yaml(self, relative_to: Path | None = None) -> str:
+        """The design as a rocket YAML file, headed by the import notes.
+
+        Args:
+            relative_to: Folder the YAML file will be saved in; a motor file
+                next to the ``.ork`` is referenced from there.
+        """
+        design = self.design
+        motor = design.get("motor")
+        if isinstance(motor, dict) and "file" in motor and self.base_dir is not None:
+            path = (self.base_dir / str(motor["file"])).resolve()
+            where = (relative_to or self.base_dir).resolve()
+            try:
+                rel = os.path.relpath(path, where)
+            except ValueError:  # another drive on Windows
+                rel = str(path)
+            design = {**design, "motor": {**motor, "file": Path(rel).as_posix()}}
         head = [
             f"# Imported from {self.source} ({self.creator}) by `apogee import`.",
             "# Lengths, masses and densities are as OpenRocket stored them.",
@@ -123,7 +142,7 @@ class OrkImport:
             head.append("# Check these before you trust a flight:")
             for n in self.notes:
                 head.extend(_wrap(n, "#   - ", "#     "))
-        body = yaml.safe_dump(self.design, sort_keys=False, allow_unicode=True, width=88)
+        body = yaml.safe_dump(design, sort_keys=False, allow_unicode=True, width=88)
         return "\n".join(head) + "\n\n" + body
 
 
@@ -180,18 +199,29 @@ def read_ork(path: str | Path) -> OrkImport:
         data = p.read_bytes()
     except FileNotFoundError:
         raise FileNotFoundError(f"OpenRocket file not found: {p}") from None
-    return ork_from_xml(_xml_bytes(data, p.name), p.name)
+    return ork_from_xml(_xml_bytes(data, p.name), p.name, base_dir=p.parent)
 
 
-def ork_from_xml(xml: str | bytes, name: str = "design.ork") -> OrkImport:
-    """Translate OpenRocket design XML (see :func:`read_ork`)."""
+def ork_from_xml(
+    xml: str | bytes, name: str = "design.ork", *, base_dir: Path | None = None
+) -> OrkImport:
+    """Translate OpenRocket design XML (see :func:`read_ork`).
+
+    Args:
+        xml: The design XML.
+        name: File name, for messages.
+        base_dir: Folder searched for ``.eng`` / ``.rse`` thrust curves of
+            motors that are not in the catalogue. OpenRocket stores a motor
+            only by maker, designation and a digest of its curve, so the curve
+            itself has to come from the catalogue or from a file beside the design.
+    """
     try:
         root = ET.fromstring(xml)
     except ET.ParseError as exc:
         raise OrkFileError(f"{name} is not an OpenRocket design (bad XML: {exc})") from None
     if root.tag != "openrocket" or root.find("rocket") is None:
         raise OrkFileError(f"{name} is not an OpenRocket design (no <openrocket><rocket>)")
-    return _Translator(root, name).run()
+    return _Translator(root, name, base_dir).run()
 
 
 # --- Small XML helpers -----------------------------------------------------------
@@ -286,9 +316,10 @@ class _Group:
 
 
 class _Translator:
-    def __init__(self, root: Element, source: str) -> None:
+    def __init__(self, root: Element, source: str, base_dir: Path | None = None) -> None:
         self.root = root
         self.source = source
+        self.base_dir = base_dir
         self.notes: list[str] = []
         self.tubes: list[_Tube] = []
         self.finishes: Counter[str] = Counter()
@@ -296,6 +327,7 @@ class _Translator:
         self.spec_of: dict[int, int] = {}  # id(OpenRocket element) -> id(YAML spec)
         self.pending: list[tuple[Element, float, float]] = []  # (element, abs x, length)
         self.motor: dict[str, Any] | None = None
+        self.shell_radius: dict[int, float] = {}  # id(nose or body tube) -> outer radius
 
     def note(self, text: str) -> None:
         if text not in self.notes:
@@ -338,7 +370,13 @@ class _Translator:
             design["motor"] = self.motor
         design["components"] = components
         self._settle_groups(design)
-        return OrkImport(design=design, notes=self.notes, source=self.source, creator=creator)
+        return OrkImport(
+            design=design,
+            notes=self.notes,
+            source=self.source,
+            creator=creator,
+            base_dir=self.base_dir,
+        )
 
     def _group(self, el: Element, what: str) -> None:
         """Note an override of a whole assembly's mass, and overrides Apogee ignores."""
@@ -357,10 +395,12 @@ class _Translator:
         out: list[dict[str, Any]] = []
         x = 0.0
         nose_children: list[tuple[Element, float, float]] = []
+        outer = self._outer_radii(parts)
+        self.shell_radius = outer
         for el in parts:
             tag = el.tag
             if tag == "nosecone":
-                entry, length = self._nose(el)
+                entry, length = self._nose(el, outer[id(el)])
                 out.append({"nose_cone": entry})
                 self.spec_of[id(el)] = id(entry)
                 self._group(el, "nose cone")
@@ -368,7 +408,7 @@ class _Translator:
                 self._shoulder(el, length)
                 x = length
             elif tag == "bodytube":
-                tube = self._tube(el, x)
+                tube = self._tube(el, x, outer[id(el)])
                 out.append({"body_tube": tube.entry})
                 self.spec_of[id(el)] = id(tube.entry)
                 self.tubes.append(tube)
@@ -397,15 +437,43 @@ class _Translator:
 
     # -- external parts ----------------------------------------------------------
 
+    @staticmethod
+    def _outer_radii(parts: list[Element]) -> dict[int, float]:
+        """Each nose and body tube's outer radius, with OpenRocket's ``auto`` resolved.
+
+        An automatic radius matches the part in front (a body tube takes the
+        nose's or the previous tube's aft radius); a nose with an automatic aft
+        radius matches the first tube behind it. The number OpenRocket stores
+        after ``auto`` is only the last value it showed and can be stale, so it
+        is used only when there is nothing to match.
+        """
+        tag_of = {"nosecone": "aftradius", "bodytube": "radius"}
+        shell = [el for el in parts if el.tag in tag_of]
+        radii: dict[int, float] = {}
+        fixed = {
+            id(el): _num(el, tag_of[el.tag]) for el in shell if not _is_auto(el, tag_of[el.tag])
+        }
+        prev: float | None = None
+        for i, el in enumerate(shell):
+            if id(el) in fixed:
+                r = fixed[id(el)]
+            elif prev is not None:
+                r = prev
+            else:
+                after = next((fixed[id(e)] for e in shell[i + 1 :] if id(e) in fixed), None)
+                r = after if after is not None else _num(el, tag_of[el.tag])
+            radii[id(el)] = r
+            prev = r
+        return radii
+
     def _finish(self, el: Element) -> None:
         f = _text(el, "finish")
         if f:
             self.finishes[_FINISHES.get(f.lower(), "regular_paint")] += 1
 
-    def _nose(self, el: Element) -> tuple[dict[str, Any], float]:
+    def _nose(self, el: Element, radius: float) -> tuple[dict[str, Any], float]:
         self._finish(el)
         length = _num(el, "length")
-        radius = _num(el, "aftradius")
         shape = _text(el, "shape", "ogive").lower()
         k = _num(el, "shapeparameter", 0.0)
         name = _name(el)
@@ -469,11 +537,10 @@ class _Translator:
                 cap.append(mat)
             self.pending.append((cap, nose_length + length - wall, wall))
 
-    def _tube(self, el: Element, x: float) -> _Tube:
+    def _tube(self, el: Element, x: float, radius: float) -> _Tube:
         self._finish(el)
         self._group(el, "body tube")
         length = _num(el, "length")
-        radius = _num(el, "radius")
         wall = _num(el, "thickness")
         entry: dict[str, Any] = {
             "name": _name(el),
@@ -675,10 +742,8 @@ class _Translator:
         parent = self._parent(el)
         if parent is None:
             return 0.0
-        if parent.tag in ("bodytube",):
-            return _num(parent, "radius") - _num(parent, "thickness", 0.0)
-        if parent.tag == "nosecone":
-            return _num(parent, "aftradius") - _num(parent, "thickness", 0.0)
+        if parent.tag in ("bodytube", "nosecone"):
+            return self.shell_radius[id(parent)] - _num(parent, "thickness", 0.0)
         return self._outer(parent) - _num(parent, "thickness", 0.0)
 
     def _parent(self, el: Element) -> Element | None:
@@ -769,6 +834,11 @@ class _Translator:
             "thickness": _mm(thickness),
             **_material(el),
         }
+        edges = _text(el, "crosssection", "square").lower()
+        if edges in ("square", "airfoil"):  # rounded is Apogee's default
+            spec["cross_section"] = edges
+        elif edges != "rounded":
+            self.note(f"{name}: fin cross-section {edges!r} flown as rounded edges")
         self._override(el, spec)
         offset = tube.length - local - root
         if offset < -1e-6 or local < -1e-6:
@@ -823,7 +893,8 @@ class _Translator:
         maker = _text(chosen, "manufacturer")
         designation = _text(chosen, "designation")
         overhang = _num(mm, "overhang", 0.0)
-        catalog = MotorCatalog.load()
+        beside = [self.base_dir] if self.base_dir is not None and self.base_dir.is_dir() else []
+        catalog = MotorCatalog.load(beside)
         entry = None
         for query in (f"{maker} {designation}", designation):
             try:
@@ -833,11 +904,15 @@ class _Translator:
                 continue
         if entry is None:
             self.note(
-                f"motor {maker} {designation} is not in Apogee's catalogue: add "
-                "`motor: {file: <its .eng thrust curve>}` (thrustcurve.org has most motors)"
+                f"motor {maker} {designation} is not in Apogee's catalogue: save its .eng "
+                "or .rse thrust curve (thrustcurve.org has most motors) next to the .ork "
+                "and import again, or add `motor: {file: <the curve>}`"
             )
             return
-        self.motor = {"name": entry.name}
+        if entry.bundled or self.base_dir is None:
+            self.motor = {"name": entry.name}
+        else:
+            self.motor = {"file": entry.path.name, "designation": entry.motor.designation}
         if overhang:
             self.motor["overhang"] = _mm(overhang)
         if len(motors) > 1:
@@ -852,7 +927,7 @@ class _Translator:
         if not self.groups:
             return
         try:
-            rocket = rocket_from_dict(design)
+            rocket = rocket_from_dict(design, self.base_dir)
         except RocketFileError:
             return  # the caller's build reports the real problem
         # rocket.parts follow the YAML: nose, then each tube followed by its contents

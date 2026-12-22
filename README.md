@@ -2,7 +2,7 @@
 
 **A rocket flight simulator you can read.** Give it a rocket (nose cone, body tube, fins, motor) and it predicts the whole flight: how high it goes, how fast, how stable it is, and where it lands. Results are checked against analytic solutions and against RocketPy, an independent peer-reviewed simulator: the two agree on apogee to 0.03 %.
 
-Give the rocket **airbrakes** and Apogee flies a simulated flight computer too: noisy barometer and IMU, a Kalman filter, in-flight drag learning and a predictive controller that opens the panels just enough to stop on a target apogee. Over 100 scattered flights it lands every flight that can reach the target within 2.4 m of it, against a ±213 m spread flown passively.
+Give the rocket **airbrakes** and Apogee flies a simulated flight computer too: noisy barometer and IMU, a Kalman filter, in-flight drag learning and a predictive controller that opens the panels just enough to stop on a target apogee. Over 100 scattered flights it cuts the apogee spread from ±217 m flown passively to ±5.8 m, with 98 flights within 15 m of the target.
 
 **[Watch Kestrel fly itself to 4,400 m in 3D →](https://haneet10.github.io/Apogee/)**
 
@@ -25,21 +25,22 @@ Event                     Time  Altitude  Speed
                            [s]       [m]  [m/s]
 ──────────────────────  ──────  ────────  ─────
 Rail exit                 0.32       5.0   40.5
-Burnout                   3.90     1,201  486.9
-Apogee                   27.43     4,841    3.2
-Drogue parachute opens   27.43     4,841    3.2
-Main parachute opens    261.40       300   18.7
-Landing                 317.28       0.0    6.1
+Burnout                   3.90     1,204  489.8
+Apogee                   27.70     4,921    3.4
+Drogue parachute opens   27.70     4,921    3.4
+Main parachute opens    265.32       300   18.7
+Landing                 321.20       0.0    6.1
 
-Apogee            4,841 m above the pad, 27.4 s after ignition
-Max speed         513 m/s (Mach 1.53) at 3.3 s
+Apogee            4,921 m above the pad, 27.7 s after ignition
+Max speed         516 m/s (Mach 1.53) at 3.3 s
 Max acceleration  19.6 g at 0.15 s
 Off the rail      40.5 m/s
+Stability         2.38 cal off the rail, at least 2.38 cal in flight (stable; details: apogee stability)
 Descent           17.5 m/s under the drogue parachute, then 5.3 m/s under the main parachute
-Landing           2,045 m E of the pad (bearing 90°) at 5.3 m/s
-Flight time       317.3 s
+Landing           2,074 m E of the pad (bearing 90°) at 5.3 m/s
+Flight time       321.2 s
 
-Wrote 8,543 time steps to kestrel-flight.csv
+Wrote 8,642 time steps to kestrel-flight.csv
 ```
 
 Every time step goes to the CSV for plotting. Add `--json flight.json` and open the file in the [flight viewer](https://haneet10.github.io/Apogee/) to watch it play back. Set the launch with `--rail`, `--tilt`, `--heading`, `--wind`, `--wind-from` and `--elevation`; plain-language warnings flag a slow rail exit, a hard landing or a missing parachute. Full guide: [`docs/flight.md`](docs/flight.md).
@@ -64,24 +65,25 @@ Kestrel AB is Kestrel with a four-panel airbrake bay and a 4,400 m target. After
 
 ```
 Target apogee      4,400 m
-Reached            4,401.9 m (+1.9 m, +0.04 %)
-Without airbrakes  4,703 m (+303 m)
-Airbrakes          opened at 8.2 s, Mach 0.79; 15 % open on average, 18 % at most
-Drag learned       1.062 × the pre-flight drag model
+Reached            4,402.7 m (+2.7 m, +0.06 %)
+Without airbrakes  4,778 m (+378 m)
+Airbrakes          opened at 8.3 s, Mach 0.80; 19 % open on average, 22 % at most
+Drag learned       0.918 × the pre-flight drag model
 ```
 
 The flight computer never sees the true state. It reads a 1.5 m barometer and a 0.3 m/s² accelerometer at 50 Hz, fuses them in a Kalman filter, learns the rocket's real drag from its deceleration, predicts its own apogee ten times a second and sets the panels (rate-limited, only below Mach 0.8) so the prediction lands on the target. `apogee airbrakes` flies the same scattered flights with and without it:
 
 ```
+
                       Mean apogee  Mean miss  1σ miss  Worst miss  Within ±15 m
                               [m]        [m]      [m]         [m]
 ────────────────────  ───────────  ─────────  ───────  ──────────  ────────────
-Passive                     4,765     +365.3    212.7       878.2           1 %
-Airbrakes                   4,399       -0.6     10.1        99.5          99 %
-Airbrakes, reachable        4,401       +0.5      0.8         2.4         100 %
+Passive                     4,841     +440.7    216.6       964.6           0 %
+Airbrakes                   4,401       +0.6      5.8        47.0          98 %
+Airbrakes, reachable        4,401       +1.0      4.7        47.0          99 %
 
-The airbrakes cut the 1σ apogee scatter from 213 m to 10.1 m.
-2 of 100 flights could not reach the target even with the airbrakes stowed (they only add drag); the last row leaves them out.
+The airbrakes cut the 1σ apogee scatter from 217 m to 5.8 m.
+1 of 100 flights could not reach the target even with the airbrakes stowed (they only add drag); the last row leaves them out.
 ```
 
 ![Left: the predicted apogee converging on the 4,400 m target as the airbrakes open. Right: apogee miss of 100 scattered flights, passive against airbrakes](docs/img/airbrakes.png)
@@ -120,12 +122,12 @@ apogee dispersion --wind 4
 ```
                          Nominal   Mean   1σ    5 %   95 %
 ────────────────  ─────  ───────  ─────  ───  ─────  ─────
-Apogee            [m]      4,841  4,907  222  4,584  5,274
-Landing distance  [m]      2,045  2,004  493  1,181  2,721
+Apogee            [m]      4,921  4,988  226  4,659  5,363
+Landing distance  [m]      2,073  2,032  500  1,197  2,757
 
-Landing zone  95 % ellipse centred 1,920 m E of the pad
-              2,961 m long (axis bearing 161°) by 2,244 m wide; it holds 94 % of these flights
-Recovery      95 % of flights land within 2,721 m of the pad
+Landing zone  95 % ellipse centred 1,946 m E of the pad
+              3,003 m long (axis bearing 161°) by 2,275 m wide; it holds 94 % of these flights
+Recovery      95 % of flights land within 2,757 m of the pad
 ```
 
 Every flight goes to a CSV. Each uncertainty has its own flag (`--wind-scatter 2`, `--impulse-scatter 5`, ...). Feed it the winds aloft and your recovery field to see the 1σ, 2σ and 3σ ellipses and whether they fit:
@@ -136,8 +138,8 @@ apogee dispersion --wind-profile examples/winds-aloft.csv --field examples/sod-f
 
 ```
 Sod farm  1,859.0 ha, 7 corners
-  Inside       94.0 % of landings
-  Margin       more than 5 % land outside; the 95th percentile is 52 m beyond the boundary
+  Inside       93.0 % of landings
+  Margin       more than 5 % land outside; the 95th percentile is 80 m beyond the boundary
   3σ ellipse   crosses the boundary
 ```
 
@@ -157,17 +159,16 @@ apogee motors --fits examples/rocket.yaml   # the catalogue, filtered to what fi
 apogee pick --target 3000                   # fly every motor that fits, closest first
 ```
 
-Apogee carries sixteen certified K to M motors (and reads your own `.eng` folders). `apogee pick` swaps each one that fits into the rocket, flies the full 6-DOF simulation and grades it against the NAR safety code's thrust-to-weight rule, a 52 ft/s rail-exit speed and the stability margin through the flight:
+Apogee carries sixteen certified K to M motors (and reads your own `.eng` and `.rse` folders). `apogee pick` swaps each one that fits into the rocket, flies the full 6-DOF simulation and grades it against the NAR safety code's thrust-to-weight rule, a 52 ft/s rail-exit speed and the stability margin through the flight:
 
 ```
    Motor               Ø  Impulse  Apogee  Mach   Max  Off rail   T/W  Margin  Drift
                     [mm]    [N·s]     [m]         [g]     [m/s]         [cal]    [m]
 ─  ───────────────  ────  ───────  ──────  ────  ────  ────────  ────  ──────  ─────
-!  AeroTech M650W     75    6,006   5,475  1.16  11.5      32.5   4.9    2.51      0
-→  Cesaroni M1670     75    6,026   4,857  1.52  19.2      40.5  14.4    2.38      0
-   AeroTech L2200G    75    5,104   4,104  1.40  31.7      48.6  20.7    2.39      0
-   Cesaroni L851      75    3,679   3,226  1.01  10.0      28.4   9.1    2.45      0
-   AeroTech K1000T    75    2,497   2,302  0.82  13.5      35.4  12.3    3.11      0
+!  AeroTech M650W     75    6,006   5,570  1.17  11.5      32.5   4.9    2.51      0
+→  Cesaroni M1670     75    6,026   4,938  1.53  19.2      40.5  14.4    2.38      0
+   AeroTech L2200G    75    5,104   4,168  1.41  31.8      48.6  20.7    2.39      0
+   Cesaroni L851      75    3,679   3,268  1.02  10.1      28.4   9.1    2.45      0
 ```
 
 Same impulse, 600 m apart: the slow-burning M650W loses far less to drag, but it only just clears the thrust-to-weight advice. Details: [`docs/motors.md`](docs/motors.md).
@@ -230,9 +231,19 @@ At 5° angle of attack the body's own lift moves the CP to 1,865 mm (liftoff mar
 Mach         Re  Friction   Fins   Base   Nose  Cd coast  Cd burn     CP
       [million]                                                     [mm]
 ────  ─────────  ────────  ─────  ─────  ─────  ────────  ───────  ─────
-0.30       17.6     0.339  0.020  0.132  0.000     0.491    0.420  1,992
-0.60       35.2     0.330  0.032  0.167  0.000     0.529    0.439  2,000
-1.20       70.4     0.272  0.069  0.208  0.040     0.589    0.476  2,043
+0.10        5.9     0.354  0.009  0.121  0.000     0.484    0.418  1,990
+0.20       11.7     0.341  0.010  0.125  0.000     0.475    0.408  1,991
+0.30       17.6     0.339  0.011  0.132  0.000     0.482    0.410  1,992
+0.40       23.5     0.336  0.013  0.141  0.000     0.490    0.414  1,994
+0.50       29.4     0.333  0.016  0.152  0.000     0.502    0.420  1,997
+0.60       35.2     0.330  0.021  0.167  0.000     0.517    0.427  2,000
+0.70       41.1     0.325  0.027  0.184  0.000     0.536    0.437  2,004
+0.80       47.0     0.320  0.037  0.203  0.000     0.561    0.451  2,009
+0.90       52.8     0.314  0.059  0.225  0.006     0.605    0.483  2,015
+1.00       58.7     0.290  0.053  0.250  0.020     0.613    0.478  2,025
+1.20       70.4     0.272  0.055  0.208  0.040     0.574    0.462  2,043
+1.50       88.1     0.243  0.056  0.167  0.040     0.506    0.416  2,067
+2.00      117.4     0.199  0.056  0.125  0.040     0.420    0.353  2,001
 ```
 
 <picture>
@@ -250,9 +261,9 @@ from apogee import LaunchSite, Wind, load_rocket, simulate
 flight = simulate(load_rocket("examples/rocket.yaml"),
                   LaunchSite(rail_length=5.2, wind=Wind(speed=4.0, direction=270)))
 
-flight.apogee                              # 4,841 m above the pad
-flight.event("Main parachute opens").time  # 261.4 s
-flight.landing_distance                    # 2,046 m downwind
+flight.apogee                              # 4,921 m above the pad
+flight.event("Main parachute opens").time  # 265.3 s
+flight.landing_distance                    # 2,075 m downwind
 flight.trajectory.position                 # every step, east-north-up [m]
 
 from apogee.playback import write_playback
@@ -307,13 +318,15 @@ air.density                # 1.0581 kg/m³
 - 1976 US Standard Atmosphere, -5 to 86 km, matching every published table value tested to within 0.007 % (the table's own rounding) and checked for hydrostatic balance. Method and validation: [`docs/atmosphere.md`](docs/atmosphere.md)
 - Mass model: closed-form hollow cylinders, nose cones integrated as shells of revolution (six profiles, Crowell 1996), trapezoidal fin sets integrated strip by strip, combined with the parallel-axis theorem. Motor propellant burns in proportion to delivered impulse. Every part is checked against a closed-form result, and the example motor's curve integrates to its published 6,026 N·s within 0.006 %. Method and validation: [`docs/rocket.md`](docs/rocket.md)
 - Aerodynamics: Barrowman normal-force slopes and CP (nose CP from volume, fins with body interference and Diederich compressibility, Bonney/Ackeret above Mach 1.5), Galejs body lift at angle of attack, Niskanen/Hoerner drag build-up (roughness-limited skin friction, fin edges, base drag reduced by the motor plume) against Mach and Reynolds number, supersonic slender-body wave drag for smooth noses, and pitch damping. Fin and whole-rocket CP match Barrowman's equations worked by hand to 10⁻⁶ nose CPs match six closed forms, and nose wave drag matches von Kármán's `(d/L)²` to 10⁻⁴. Method and validation: [`docs/aerodynamics.md`](docs/aerodynamics.md)
-- Validation against RocketPy 1.13 (independent 6-DOF code, LSODA integrator) on the same inputs: apogee, time to apogee, max speed, burnout altitude and deployment time within 0.1 %, static margin identical to three decimals, in calm air and in a crosswind. The one real gap, 146 m more crosswind drift over 2.7 km, is traced to the weathercocking transient off the rail (Apogee includes body lift at angle of attack; its restoring moment matches the hand calculation). Re-checked on every commit. Details: [`docs/validation.md`](docs/validation.md)
+- Validation against RocketPy 1.13 (independent 6-DOF code, LSODA integrator) on the same inputs: apogee, time to apogee, max speed, burnout altitude and deployment time within 0.1 %, static margin identical to three decimals, in calm air and in a crosswind. Re-checked on every commit. Details: [`docs/validation.md`](docs/validation.md)
+- Validation against OpenRocket 23.09, run headless on the same `.ork` designs (Kestrel and two of OpenRocket's own examples): mass and CG to a few grams and a millimetre, subsonic CP and CNα to 0.01 %, power-off Cd within 1.5 % from Mach 0.1 to 2.5, and on the same drag the flights within 0.15 % on the way up. It settles the crosswind gap with RocketPy (Apogee and OpenRocket weathercock alike) and explains the one systematic difference: Apogee removes the nozzle area from the base drag while the motor burns, OpenRocket does not, worth 3.6 % of Kestrel's apogee. Details: [`docs/validation.md`](docs/validation.md#validation-against-openrocket)
+- Your own drag numbers: a `drag_curve` CSV (Mach, Cd, optional motor-on Cd) from a wind tunnel, CFD or flight data replaces the drag build-up for every flight. Fin edges `rounded`, `square` or `airfoil` set their pressure drag as in OpenRocket.
 - Active airbrakes: a flight computer closed around the 6-DOF solver. Gaussian barometer and accelerometer noise, a three-state Kalman filter (white-jerk model, Joseph-form update), burnout detected from the estimate, in-flight drag-ratio learning, a point-mass RK4 apogee predictor checked against the 6-DOF coast to 0.5 %, and a regula falsi solve for the panel setting with a deadband and a low-speed hold. Panel drag `½ρV²·cd·A·δ` with a slew-rate-limited servo, Mach lockout and burnout lockout, all verified by tests. Method and limitations: [`docs/airbrakes.md`](docs/airbrakes.md)
 - Flight viewer: ES modules with three.js (vendored, no build step) for the 3D view and 2D canvases for the plots, falling back to a hand-written orthographic line drawing where WebGL is missing, fed by a versioned JSON playback format. Samples are thinned by phase (0.02 s under thrust, 0.1 s coasting, 0.5 s under canopy) with the event steps always kept, so 8,500 RK4 steps become about 1,000 and linear playback stays within 0.5 m of the solution on the way up (tested). Respects `prefers-reduced-motion` and the system colour scheme. Details: [`docs/viewer.md`](docs/viewer.md)
 - Motor finder: catalogue of certified RASP curves (bundled, `APOGEE_MOTOR_PATH`, `--motor-dir`) with name normalisation and fuzzy suggestions; mount fit by diameter, length and overhang with standard-size adapters; each candidate flown through the full 6-DOF solver in parallel and graded against the NAR HPR Safety Code thrust-to-weight rule, NASA Student Launch's 52 ft/s rail exit and in-flight stability. Curves integrate to their certified impulse within 1 %. Details: [`docs/motors.md`](docs/motors.md)
 - Stability through the flight: static margin from the Mach-dependent Barrowman CP against the burning CG at every step, plus the margin with the flight's own angle of attack (Galejs body lift), max dynamic pressure and a verdict over the rail-exit-to-apogee window. Checked against the aerodynamic model at fixed instants (0.005 cal) and the crosswind velocity triangle at rail exit (0.6°). Details: [`docs/stability.md`](docs/stability.md)
 - Monte Carlo dispersion: seeded, parallel, reproducible for any worker count; landing ellipse from the covariance's eigenvectors and the χ² quantile, tested on known rotated Gaussians (axes within 1 %, coverage within 0.6 %). Landing-zone map: layered winds aloft (component interpolation, scaled and turned per draw), 1/2/3σ ellipses at their two-dimensional probabilities, a kernel-density landing-probability grid (Scott bandwidth), and a field-boundary check by signed distance. Method: [`docs/dispersion.md`](docs/dispersion.md)
-- OpenRocket import: the `.ork` XML (zipped, gzipped or plain) translated part by part into Apogee's rocket description, positions resolved from OpenRocket's axial-offset methods, `auto` radii from the parts around them, parachute and shock-cord masses computed as OpenRocket does, and anything Apogee cannot represent exactly kept as mass at its centre of gravity or reported. Mapping and validation: [`docs/openrocket.md`](docs/openrocket.md)
+- OpenRocket import: the `.ork` XML (zipped, gzipped or plain) translated part by part into Apogee's rocket description, positions resolved from OpenRocket's axial-offset methods, `auto` radii from the parts around them, parachute and shock-cord masses computed as OpenRocket does, motors not in the catalogue read from an `.eng` or RockSim `.rse` file saved beside the design, and anything Apogee cannot represent exactly kept as mass at its centre of gravity or reported. Mapping and validation: [`docs/openrocket.md`](docs/openrocket.md)
 
 ## Development
 

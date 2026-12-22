@@ -15,9 +15,9 @@ apogee stability --csv margin.csv      # every step
 ────────────────────  ─────  ────  ───  ─────  ─────  ──────  ────────
 Liftoff                0.00  0.00  0.0  1,757  1,990    2.28      2.28
 Rail exit              0.32  0.12  0.0  1,748  1,990    2.38      2.38
-Max dynamic pressure   3.26  1.52  0.0  1,605  2,064    4.50      4.50
-Burnout                3.90  1.45  0.0  1,599  2,063    4.55      4.55
-Apogee                27.42  0.00  0.0  1,599  1,990    3.83      3.83
+Max dynamic pressure   3.26  1.53  0.0  1,605  2,063    4.49      4.49
+Burnout                3.90  1.46  0.0  1,599  2,064    4.56      4.56
+Apogee                27.69  0.00  0.0  1,599  1,990    3.83      3.83
 ```
 
 `apogee simulate` prints the headline (`Stability  2.38 cal off the rail, at least 2.38 cal in flight (stable)`), `apogee pick` ranks motors with it, and the playback file carries the whole trace for the viewer.

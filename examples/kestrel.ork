@@ -1,10 +1,10 @@
 <?xml version='1.0' encoding='utf-8'?>
-<!-- Kestrel (examples/rocket.yaml) as an OpenRocket design, part for part:
-     every dimension, material, position and mass override matches the YAML
-     file. `apogee import examples/kestrel.ork` reads it back, and
-     tests/test_openrocket.py checks the two give the same rocket. Open it in
-     OpenRocket to compare its numbers with Apogee's. -->
 <openrocket version="1.9" creator="OpenRocket 23.09">
+  <!-- Kestrel (examples/rocket.yaml) as an OpenRocket design, part for part:
+       every dimension, material, position and mass override matches the YAML
+       file. `apogee import examples/kestrel.ork` reads it back, and
+       tests/test_openrocket.py checks the two give the same rocket. Open it in
+       OpenRocket to compare its numbers with Apogee's. -->
   <rocket>
     <name>Kestrel</name>
     <comment>4-inch fiberglass high-power rocket, dual deploy, 75 mm M motor. Reference model for Apogee's validation.</comment>

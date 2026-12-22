@@ -17,21 +17,22 @@ Event                     Time  Altitude  Speed
                            [s]       [m]  [m/s]
 ──────────────────────  ──────  ────────  ─────
 Rail exit                 0.32       5.2   41.3
-Burnout                   3.90     1,201  486.9
-Apogee                   27.43     4,841    3.2
-Drogue parachute opens   27.43     4,841    3.2
-Main parachute opens    261.41       300   18.7
-Landing                 317.28       0.0    6.1
+Burnout                   3.90     1,204  489.8
+Apogee                   27.70     4,921    3.4
+Drogue parachute opens   27.70     4,921    3.4
+Main parachute opens    265.33       300   18.7
+Landing                 321.20       0.0    6.1
 
-Apogee            4,841 m above the pad, 27.4 s after ignition
-Max speed         513 m/s (Mach 1.53) at 3.3 s
+Apogee            4,921 m above the pad, 27.7 s after ignition
+Max speed         516 m/s (Mach 1.53) at 3.3 s
 Max acceleration  19.6 g at 0.15 s
 Off the rail      41.3 m/s
+Stability         2.38 cal off the rail, at least 2.38 cal in flight (stable; details: apogee stability)
 Descent           17.5 m/s under the drogue parachute, then 5.3 m/s under the main parachute
-Landing           2,046 m E of the pad (bearing 90°) at 5.3 m/s
-Flight time       317.3 s
+Landing           2,075 m E of the pad (bearing 90°) at 5.3 m/s
+Flight time       321.2 s
 
-Wrote 8,543 time steps to kestrel-flight.csv
+Wrote 8,642 time steps to kestrel-flight.csv
 ```
 
 The rocket weathercocks into the west wind on the way up, then the wind carries

@@ -15,26 +15,34 @@ Kestrel  ·  CTI M1670-BS
 5 m rail, vertical  ·  wind 4 m/s from W (270°)  ·  pad at sea level
 Scatter (1σ): wind ±1 m/s, ±15°  ·  rail ±0.5°, ±5°  ·  mass ±2 %  ·  impulse ±3 %  ·  drag ±5 %  ·  parachute Cd ±5 %
 
-100 flights, seed 1, 48 s
+100 flights, seed 1, 117 s
 
                          Nominal   Mean   1σ    5 %   95 %
 ────────────────  ─────  ───────  ─────  ───  ─────  ─────
-Apogee            [m]      4,841  4,907  222  4,584  5,274
-Max speed         [m/s]      513    516   16    490    540
+Apogee            [m]      4,921  4,988  226  4,659  5,363
+Max speed         [m/s]      516    518   16    492    542
 Off the rail      [m/s]     40.5   40.5  0.6   39.5   41.5
-Landing distance  [m]      2,045  2,004  493  1,181  2,721
+Landing distance  [m]      2,073  2,032  500  1,197  2,757
 Landing speed     [m/s]      5.3    5.3  0.1    5.0    5.5
+Drift at apogee   [m]        261    268   61    182    362
 
-Landing zone  95 % ellipse centred 1,920 m E of the pad
-              2,961 m long (axis bearing 161°) by 2,244 m wide; it holds 94 % of these flights
-Recovery      95 % of flights land within 2,721 m of the pad
+Landing zone  95 % ellipse centred 1,946 m E of the pad
+              3,003 m long (axis bearing 161°) by 2,275 m wide; it holds 94 % of these flights
+Recovery      95 % of flights land within 2,757 m of the pad
+
+Ellipse  Expected  Length  Width  Axis  Holds
+              [%]     [m]    [m]   [°]    [%]
+───────  ────────  ──────  ─────  ────  ─────
+1σ           39.3   1,227    929   161     45
+2σ           86.5   2,453  1,859   161     87
+3σ           98.9   3,680  2,788   161     98
 
 Wrote 100 flights to kestrel-dispersion.csv
 ```
 
 The nominal column is the flight with every input as written. The rest describe the scattered flights: their mean, standard deviation and the range that holds the middle 90 %. Flights run in parallel, one per CPU core; the same `--seed` always gives the same flights.
 
-For Kestrel the take-away is plain: in a 4 m/s wind, plan for recovery anywhere up to 2.7 km downwind, and expect the apogee anywhere from about 250 m below the prediction to 430 m above it. Most of that apogee spread comes from the ±5 % drag uncertainty, which is why a real flight is the best way to pin down a rocket's Cd.
+For Kestrel the take-away is plain: in a 4 m/s wind, plan for recovery anywhere up to 2.8 km downwind, and expect the apogee anywhere from about 260 m below the prediction to 440 m above it. Most of that apogee spread comes from the ±5 % drag uncertainty, which is why a real flight is the best way to pin down a rocket's Cd.
 
 ## Options
 
@@ -88,21 +96,10 @@ apogee dispersion --wind-profile examples/winds-aloft.csv --field examples/sod-f
 ```
 
 ```
-Kestrel  ·  CTI M1670-BS
-5 m rail, vertical  ·  wind profile, 8 layers: 4.0 m/s from W at 10 m, 16.0 m/s from NW at 5,000 m  ·  pad at sea level
-...
-Ellipse  Expected  Length  Width  Axis  Holds
-              [%]     [m]    [m]   [°]    [%]
-───────  ────────  ──────  ─────  ────  ─────
-1σ           39.3   1,723  1,391     8     39
-2σ           86.5   3,445  2,782     8     85
-3σ           98.9   5,168  4,173     8     98
-
 Sod farm  1,859.0 ha, 7 corners
-  Inside       94.0 % of landings
-  Margin       more than 5 % land outside; the 95th percentile is 52 m beyond the boundary
+  Inside       93.5 % of landings
+  Margin       more than 5 % land outside; the 95th percentile is 79 m beyond the boundary
   3σ ellipse   crosses the boundary
-  Try          lean the rail into the wind (--tilt 3 --into-wind), a smaller drogue (faster descent) or a lower main deployment
 ```
 
 **Wind profile.** A CSV of layers, heights above the pad, direction the wind blows *from*; units can be metres or feet (`height_ft`) and m/s or knots (`speed_kt`), so a winds-aloft forecast goes in as it is printed:
@@ -116,7 +113,7 @@ height_m, speed_m_s, direction_deg
 
 Between layers Apogee interpolates the east and north components, so the wind veers smoothly (350° to 10° turns through north, not the long way round). Above the top layer the top wind holds; below the lowest it falls to calm at the ground by the same 1/7 power law as the plain `--wind`. In a Monte Carlo run each draw scales the whole profile by its wind-speed draw and turns it by its direction draw, so the shape of the forecast is kept.
 
-**Leaning into the wind.** `--tilt 3 --into-wind` leans the rail 3° toward where the wind comes from. The rocket weathercocks into the wind anyway, so a small upwind lean mostly trades a little apogee for less drift. For Kestrel in a 4 m/s west wind it brings the landing centre from 2,005 m to 1,585 m east.
+**Leaning into the wind.** `--tilt 3 --into-wind` leans the rail 3° toward where the wind comes from. The rocket weathercocks into the wind anyway, so a small upwind lean mostly trades a little apogee for less drift. For Kestrel in a 4 m/s west wind it brings the centre of the landing ellipse from 1,946 m to 1,493 m east.
 
 **Sigma ellipses.** In two dimensions the k-sigma ellipse (Mahalanobis radius k) holds 1 − exp(−k²/2) of a normal scatter: **39.3 % at 1σ, 86.5 % at 2σ, 98.9 % at 3σ**, not the 68/95/99.7 % of one dimension. The table prints both what each ellipse should hold and what it actually holds of the simulated landings, a direct check on the normal assumption.
 

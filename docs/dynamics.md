@@ -23,8 +23,8 @@ site = LaunchSite(
 flight = integrate(Dynamics(rocket, site), t_end=60.0, dt=0.01,
                    stop=lambda t, y: t > 5 and y[5] < 0)   # stop once it starts falling
 
-flight.altitude.max()          # 4,841 m above the pad
-flight.position[-1]            # [-254, 0, 4841] m east, north, up: it flew 254 m upwind
+flight.altitude.max()          # 4,921 m above the pad
+flight.position[-1]            # [-260, 0, 4921] m east, north, up: it flew 260 m upwind
 flight.pitch_from_vertical     # degrees, at every step
 ```
 
@@ -137,7 +137,8 @@ Every check below runs in CI (`tests/test_dynamics.py`).
 
 ### Kestrel, first look
 
-With no wind Kestrel leaves a 5.2 m rail at 41 m/s, peaks at 514 m/s
-(Mach 1.5) and reaches 4,857 m. (Before the nose's wave drag was added on
-Day 5 it reached 5,005 m.) RocketPy, flying the same rocket independently,
+With no wind Kestrel leaves a 5.2 m rail at 41 m/s, peaks at 516 m/s
+(Mach 1.5) and reaches 4,938 m. (Before the nose's wave drag was added on
+Day 5 it reached 5,005 m; giving the fins rounded rather than square trailing
+edges, after the OpenRocket comparison, added 80 m.) RocketPy, flying the same rocket independently,
 agrees to 0.03 %: see [validation.md](validation.md).

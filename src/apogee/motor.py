@@ -1,4 +1,4 @@
-r"""Rocket motors: RASP ``.eng`` thrust curves, impulse and burning mass.
+r"""Rocket motors: RASP ``.eng`` and RockSim ``.rse`` thrust curves, impulse and burning mass.
 
 The RASP format is the plain-text format every motor database (thrustcurve.org,
 OpenRocket, RockSim) can export. A file holds one or more motors; each starts
@@ -31,6 +31,13 @@ velocity). The casing is a thin-walled tube and the
 propellant a solid cylinder, both the full motor length, so the motor's centre
 of gravity stays at its mid-length while its mass and inertia shrink.
 
+RockSim's XML ``.rse`` format carries the same data as attributes of an
+``<engine>`` element (diameter and length in mm, masses in grams) and one
+``<eng-data t=".." f=".." m=".." cg=".."/>`` row per curve point; thrustcurve.org
+offers every motor in both formats. Only the thrust points are used: the mass
+and CG columns, where present, are replaced by the model above so that ``.eng``
+and ``.rse`` copies of a motor fly the same.
+
 Reference: "RASP Engine File Format", thrustcurve.org/info/raspformat.html;
 impulse classes from NFPA 1122 / 1127 (each letter doubles the impulse,
 A = 1.26 to 2.50 N·s).
@@ -39,13 +46,25 @@ A = 1.26 to 2.50 N·s).
 from __future__ import annotations
 
 import math
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 from numpy.typing import NDArray
 
-__all__ = ["Motor", "MotorFileError", "load_motor", "parse_eng"]
+__all__ = [
+    "MOTOR_SUFFIXES",
+    "Motor",
+    "MotorFileError",
+    "load_motor",
+    "parse_eng",
+    "parse_motors",
+    "parse_rse",
+]
+
+MOTOR_SUFFIXES = (".eng", ".rse")
+"""File extensions read as thrust curves: RASP and RockSim."""
 
 
 class MotorFileError(ValueError):
@@ -261,7 +280,8 @@ def _finish(header: dict[str, object], points: list[tuple[float, float]], lineno
     t = np.array([p[0] for p in points])
     f = np.array([p[1] for p in points])
     if not f.any():
-        raise MotorFileError(f"line {lineno}: motor {name} has zero thrust at every point")
+        where = f"line {lineno}: " if lineno else ""
+        raise MotorFileError(f"{where}motor {name} has zero thrust at every point")
     motor = Motor(time=t, thrust=f, **header)  # type: ignore[arg-type]
     mismatch = motor.impulse_check()
     if mismatch:
@@ -315,8 +335,115 @@ def parse_eng(text: str) -> list[Motor]:
     return motors
 
 
+def _rse_number(engine: ET.Element, attr: str, label: str, *, positive: bool = True) -> float:
+    raw = engine.get(attr)
+    code = engine.get("code", "?")
+    if raw is None:
+        raise MotorFileError(f"motor {code}: the <engine> element has no {attr}= ({label})")
+    try:
+        value = float(raw)
+    except ValueError:
+        raise MotorFileError(f"motor {code}: {attr}={raw!r} is not a number ({label})") from None
+    if not math.isfinite(value) or (positive and value <= 0.0):
+        raise MotorFileError(f"motor {code}: {attr}={raw!r} must be a positive number ({label})")
+    return value
+
+
+def parse_rse(text: str) -> list[Motor]:
+    """Parse a RockSim ``.rse`` engine file (XML) into motors.
+
+    >>> rse = (
+    ...     '<engine-database><engine-list><engine code="T1" mfg="X" dia="24" len="70"'
+    ...     ' initWt="20" propWt="10" delays="3-5"><data><eng-data t="0.1" f="10"/>'
+    ...     '<eng-data t="0.9" f="10"/><eng-data t="1.0" f="0"/></data></engine>'
+    ...     '</engine-list></engine-database>'
+    ... )
+    >>> motor, = parse_rse(rse)
+    >>> motor.designation, round(motor.total_impulse, 2), motor.loaded_mass, motor.delays
+    ('T1', 9.0, 0.02, (3.0, 5.0))
+
+    Raises:
+        MotorFileError: On malformed input, naming the motor and what to fix.
+    """
+    try:
+        root = ET.fromstring(text.strip())
+    except ET.ParseError as exc:
+        raise MotorFileError(f"not a RockSim engine file (bad XML: {exc})") from None
+    engines = [root] if root.tag == "engine" else list(root.iter("engine"))
+    if not engines:
+        raise MotorFileError("no motor found; an .rse file holds <engine> elements")
+    motors: list[Motor] = []
+    for engine in engines:
+        code = engine.get("code", "").strip()
+        if not code:
+            raise MotorFileError("an <engine> element has no code= (the motor's designation)")
+        prop = _rse_number(engine, "propWt", "propellant mass, g")
+        loaded = _rse_number(engine, "initWt", "loaded mass, g")
+        if prop > loaded:
+            raise MotorFileError(
+                f"motor {code}: propellant mass {prop:g} g is more than the loaded mass "
+                f"{loaded:g} g; propWt and initWt may be swapped"
+            )
+        delays: list[float] = []
+        for d in engine.get("delays", "").replace(",", "-").split("-"):
+            try:
+                delay = float(d)
+            except ValueError:
+                continue
+            if math.isfinite(delay) and delay > 0.0:
+                delays.append(delay)
+        header: dict[str, object] = {
+            "designation": code,
+            "manufacturer": engine.get("mfg", "").strip() or "unknown",
+            "diameter": _rse_number(engine, "dia", "diameter, mm") / 1000.0,
+            "length": _rse_number(engine, "len", "length, mm") / 1000.0,
+            "delays": tuple(delays),
+            "propellant_mass": prop / 1000.0,
+            "loaded_mass": loaded / 1000.0,
+        }
+        points: list[tuple[float, float]] = []
+        for k, row in enumerate(engine.iter("eng-data"), start=1):
+            try:
+                t, f = float(row.get("t", "")), float(row.get("f", ""))
+            except ValueError:
+                raise MotorFileError(
+                    f"motor {code}: data point {k} needs numeric t= and f= attributes"
+                ) from None
+            if not (math.isfinite(t) and math.isfinite(f)) or t < 0.0 or f < 0.0:
+                raise MotorFileError(
+                    f"motor {code}: data point {k} must have time and thrust of zero or more"
+                )
+            if points and t <= points[-1][0]:
+                if t == points[-1][0] == 0.0:
+                    points[-1] = (t, f)  # a repeated (0, 0) start
+                    continue
+                raise MotorFileError(
+                    f"motor {code}: data point {k} at {t} s is not after the previous one "
+                    f"({points[-1][0]} s); times must increase"
+                )
+            points.append((t, f))
+        if points and points[0] == (0.0, 0.0):
+            points = points[1:]
+        if not points:
+            raise MotorFileError(f"motor {code} has no <eng-data> thrust points")
+        motors.append(_finish(header, points, 0))
+    return motors
+
+
+def parse_motors(text: str, name: str = "motor.eng") -> list[Motor]:
+    """Parse a thrust-curve file, RASP or RockSim, chosen by ``name``'s extension.
+
+    A file whose extension is neither is read as XML when it starts with ``<``.
+    """
+    if name.lower().endswith(".rse") or (
+        not name.lower().endswith(".eng") and text.lstrip().startswith("<")
+    ):
+        return parse_rse(text)
+    return parse_eng(text)
+
+
 def load_motor(path: str | Path, designation: str | None = None) -> Motor:
-    """Load a motor from an ``.eng`` file.
+    """Load a motor from an ``.eng`` or ``.rse`` file.
 
     Args:
         path: Path to the file.
@@ -333,7 +460,7 @@ def load_motor(path: str | Path, designation: str | None = None) -> Motor:
     except FileNotFoundError:
         raise FileNotFoundError(f"motor file not found: {path}") from None
     try:
-        motors = parse_eng(text)
+        motors = parse_motors(text, path.name)
     except MotorFileError as exc:
         raise MotorFileError(f"{path.name}: {exc}") from None
     if designation is None:

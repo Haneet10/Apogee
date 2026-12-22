@@ -1,6 +1,6 @@
-r"""A searchable catalogue of motors: the bundled set plus your own ``.eng`` folders.
+r"""A searchable catalogue of motors: the bundled set plus your own ``.eng`` / ``.rse`` folders.
 
-Every motor in the catalogue is a RASP thrust curve (see :mod:`apogee.motor`).
+Every motor in the catalogue is a RASP or RockSim thrust curve (see :mod:`apogee.motor`).
 The bundled set lives in ``apogee/data/motors`` (provenance in its README);
 directories named in ``APOGEE_MOTOR_PATH`` or passed as ``extra_dirs`` are
 read too, and a later folder's motor replaces a bundled one of the same name.
@@ -29,7 +29,7 @@ from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from apogee.motor import Motor, MotorFileError, load_motor, parse_eng
+from apogee.motor import MOTOR_SUFFIXES, Motor, MotorFileError, load_motor, parse_motors
 
 __all__ = [
     "BUNDLED_DIR",
@@ -102,7 +102,7 @@ class CatalogEntry:
 
     Attributes:
         motor: The thrust curve and its mass data.
-        path: The ``.eng`` file it came from.
+        path: The ``.eng`` or ``.rse`` file it came from.
         bundled: ``True`` for motors shipped with Apogee.
     """
 
@@ -188,10 +188,14 @@ class MotorCatalog:
             if not directory.is_dir():
                 warnings.append(f"APOGEE_MOTOR_PATH folder not found: {directory}")
                 continue
-            files = (f for f in directory.iterdir() if f.suffix.lower() == ".eng" and f.is_file())
+            files = (
+                f for f in directory.iterdir() if f.suffix.lower() in MOTOR_SUFFIXES and f.is_file()
+            )
             for file in sorted(files):
                 try:
-                    motors = parse_eng(file.read_text(encoding="utf-8", errors="replace"))
+                    motors = parse_motors(
+                        file.read_text(encoding="utf-8", errors="replace"), file.name
+                    )
                 except MotorFileError as exc:
                     warnings.append(f"{file.name}: {exc}")
                     continue
@@ -278,15 +282,15 @@ def resolve_motor(spec: str, catalog: MotorCatalog | None = None) -> tuple[Motor
     """A motor from a file path or a catalogue name, and a label saying which.
 
     ``spec`` is read as a path when it names an existing file or ends in
-    ``.eng``; otherwise it is looked up in ``catalog`` (default: the bundled
-    catalogue plus ``APOGEE_MOTOR_PATH``).
+    ``.eng`` or ``.rse``; otherwise it is looked up in ``catalog`` (default:
+    the bundled catalogue plus ``APOGEE_MOTOR_PATH``).
 
     Raises:
         FileNotFoundError, MotorFileError, MotorNotFoundError: With a message
         saying what to fix.
     """
     path = Path(spec).expanduser()
-    if path.is_file() or spec.lower().endswith(".eng"):
+    if path.is_file() or spec.lower().endswith(MOTOR_SUFFIXES):
         return load_motor(path), str(path)
     entry = (catalog or MotorCatalog.load()).get(spec)
     return entry.motor, f"catalogue: {entry.path.name}"

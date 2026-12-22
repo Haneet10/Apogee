@@ -29,7 +29,7 @@ Everything else goes in a body tube's `contents`.
 |---|---|---|---|
 | `nose_cone` | first | `length`, `diameter`, `thickness`, `material` or `density` | `shape` (`ogive`), `mass` |
 | `body_tube` | after the nose | `length`, `thickness`, `material` or `density` | `diameter` (previous section's), `mass`, `contents` |
-| `fins` | contents | `root_chord`, `span`, `thickness`, `material` or `density` | `count` (3), `tip_chord` (0), `sweep` (0), `mass` |
+| `fins` | contents | `root_chord`, `span`, `thickness`, `material` or `density` | `count` (3), `tip_chord` (0), `sweep` (0), `cross_section` (`rounded`; or `square`, `airfoil`), `mass` |
 | `inner_tube` | contents | `length`, `diameter`, `thickness`, `material` or `density` | `motor_mount` (false), `mass` |
 | `ring`, `bulkhead` | contents | `thickness`, `material` or `density`; `inner_diameter` for a ring | `diameter` (tube's inside), `mass` |
 | `parachute` | contents | `diameter`, `mass` | `cd` (0.8), `deploy` (`apogee`, or an altitude like `300m`), `packed_length`, `packed_diameter` |
@@ -61,13 +61,19 @@ Everything else goes in a body tube's `contents`.
   default), `unfinished`, `rough`, or a height such as `35um`. See
   [`aerodynamics.md`](aerodynamics.md).
 
+* **Drag table.** An optional top-level `drag_curve:` (a CSV file of `mach`,
+  `cd` and optionally `cd_thrusting`, or an inline `{mach: [...], cd: [...]}`)
+  replaces the drag build-up with your own numbers from a wind tunnel, CFD or
+  flight data. See [`aerodynamics.md`](aerodynamics.md#your-own-drag-numbers).
+
 Mistakes are reported with the exact setting and a suggestion, for example
 `components[1].body_tube: unknown setting 'lenght'; did you mean 'length'?`.
 
 ## Motors
 
 Thrust curves use the RASP `.eng` format that thrustcurve.org, OpenRocket and
-RockSim all export:
+RockSim all export, or RockSim's XML `.rse` format (the same data as attributes
+of an `<engine>` element, sizes in millimetres and masses in grams). An `.eng`:
 
 ```
 ; comments start with a semicolon

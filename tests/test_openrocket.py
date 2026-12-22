@@ -323,3 +323,53 @@ def test_cli_import_explains_a_bad_file(tmp_path, capsys):
     bad.write_text("<openrocket/>")
     assert main(["import", str(bad)], out=io.StringIO()) != 0
     assert "not an OpenRocket design" in capsys.readouterr().err
+
+
+# --- Found by the OpenRocket cross-check -------------------------------------------
+
+
+def test_an_automatic_tube_radius_matches_the_nose_not_the_stale_number():
+    # OpenRocket writes `auto <last shown value>`; the number can be stale. The
+    # tube's real radius is the nose's (and an automatic nose matches the tube).
+    nose_fixed = design(tube()).replace(
+        "<aftradius>auto 0.03</aftradius>", "<aftradius>0.0125</aftradius>"
+    )
+    imported = ork_from_xml(nose_fixed)
+    assert imported.design["components"][1]["body_tube"]["diameter"] == "25mm"
+    tube_fixed = design(tube()).replace("<radius>auto 0.03</radius>", "<radius>0.02</radius>")
+    imported = ork_from_xml(tube_fixed)
+    assert imported.design["components"][0]["nose_cone"]["diameter"] == "40mm"
+
+
+def test_fin_cross_section_carries_over():
+    for edges, expected in (("square", "square"), ("airfoil", "airfoil"), ("rounded", None)):
+        fins = FINS.replace("</height>", f"</height><crosssection>{edges}</crosssection>")
+        spec = next(c["fins"] for c in contents(ork_from_xml(design(tube(fins)))) if "fins" in c)
+        assert spec.get("cross_section") == expected
+
+
+def test_a_motor_saved_beside_the_design_is_used(tmp_path):
+    rse = """<engine-database><engine-list><engine code="Q1670" mfg="Imaginary" dia="24"
+      len="300" initWt="900" propWt="500" delays="0"><data><eng-data t="0.1" f="1600"/>
+      <eng-data t="1.5" f="1700"/><eng-data t="1.6" f="0"/></data></engine></engine-list>
+      </engine-database>"""
+    mount = """<innertube><name>Mount</name><axialoffset method="bottom">0</axialoffset>
+      <material type="bulk" density="680.0">Cardboard</material><length>0.3</length>
+      <outerradius>0.0145</outerradius><thickness>0.001</thickness>
+      <motormount><motor configid="a"><manufacturer>Imaginary</manufacturer>
+      <designation>Q1670</designation></motor></motormount></innertube>"""
+    (tmp_path / "designs").mkdir()
+    ork = tmp_path / "designs" / "test.ork"
+    ork.write_text(design(tube(mount + FINS)))
+    assert "motor" not in read_ork(ork).design  # not in the catalogue
+    (tmp_path / "designs" / "Q1670.rse").write_text(rse)
+    imported = read_ork(ork)
+    assert imported.design["motor"] == {"file": "Q1670.rse", "designation": "Q1670"}
+    assert imported.rocket().motor.designation == "Q1670"
+    # the YAML written elsewhere points back at the curve
+    out = tmp_path / "out"
+    out.mkdir()
+    text = imported.yaml(out)
+    assert "file: ../designs/Q1670.rse" in text
+    (out / "test.yaml").write_text(text)
+    assert load_rocket(out / "test.yaml").motor.designation == "Q1670"

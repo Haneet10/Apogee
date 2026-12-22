@@ -50,7 +50,12 @@ files too; the notes then show up as the rocket's warnings.
 | Mass override on a part | `mass:` | |
 | Mass override of an assembly or the whole stage | ballast `mass` | the difference from the parts' own masses, at the assembly's centre of gravity, so the total and the CG both match (noted) |
 | Surface finish | `finish` | the most common finish on the rocket |
-| Motor of the default configuration | `motor: {name: ...}` | from Apogee's catalogue; with its overhang. A motor that is not in the catalogue is reported with how to add it |
+| Motor of the default configuration | `motor: {name: ...}` | from Apogee's catalogue, with its overhang. OpenRocket stores a motor by maker and designation only, not its thrust curve, so for a motor that is not in the catalogue save its `.eng` or `.rse` curve (thrustcurve.org has most) next to the `.ork`: the import finds it there and writes `motor: {file: ...}` |
+| Fin cross-section | `cross_section` | rounded, square or airfoil edges, for fin pressure drag |
+
+Automatic (`auto`) radii are resolved from the parts around them: a body tube matches the
+part in front of it, a nose its first tube. The number OpenRocket writes after `auto` is
+only the last value it displayed and can be stale, so it is used only as a last resort.
 
 Positions follow OpenRocket's `axialoffset` methods: `top` (front to front), `bottom`
 (aft to aft, positive moves aft), `middle` (centre to centre) and `absolute` (from the
@@ -80,13 +85,10 @@ method, automatic radii, parachute mass from canopy and lines, elliptical and fr
 (area kept), parts across joints (mass and CG kept), a stage mass override (total and CG
 kept), a protruding motor tube, and each refusal.
 
-The importer was also run on the example designs that ship with OpenRocket ("A simple
-model rocket", "Dual parachute deployment", "Simulation extensions"). The first two
-import with their notes (a launch lug, couplers across joints, a stage mass override, and
-Estes and AeroTech motors that are not in the catalogue); the third is refused because it
-builds its fins from single-fin sets. Those files are GPL and are not part of this
-repository.
-
-Comparing Apogee's CP, drag and flight with OpenRocket's own numbers for the same design,
-and settling the weathercocking difference noted in [`validation.md`](validation.md), is
-the next step on the roadmap.
+OpenRocket itself was then run on the same designs: Kestrel and two of OpenRocket's own
+examples ("A simple model rocket" and "Dual parachute deployment"; the third, "Simulation
+extensions", is refused because it builds its fins from single-fin sets). Mass, CG, CP,
+drag and the flights agree closely, and the comparison found and fixed two importer bugs.
+Tables and the remaining differences: [`validation.md`](validation.md#validation-against-openrocket).
+The example files are GPL and are not part of this repository; the reference script takes
+them from the OpenRocket release.

@@ -31,6 +31,11 @@ jobs:
           mkdir -p viewer/flights
           apogee simulate --wind 4 -o none --json viewer/flights/kestrel.json
           apogee simulate examples/kestrel-airbrakes.yaml --wind 4 -o none --json viewer/flights/kestrel-ab.json
+      - name: Fly the design grid
+        # every motor that fits Kestrel AB x 3 winds x (stowed + 4 targets) = 75 flights
+        run: |
+          apogee explore examples/kestrel-airbrakes.yaml --winds 0 4 8 \
+            --targets 2000 3000 4000 4400 --out viewer/flights/designs
       - name: Map the landing zone
         # 100 scattered flights under the example winds aloft, each kept for replay
         run: |

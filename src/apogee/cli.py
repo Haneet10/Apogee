@@ -1118,8 +1118,12 @@ def site_from_args(args: argparse.Namespace) -> LaunchSite:
     )
 
 
-def _add_site_arguments(cmd: argparse.ArgumentParser) -> None:
-    """Launch rail, wind and pad options shared by ``simulate`` and ``dispersion``."""
+def _add_site_arguments(cmd: argparse.ArgumentParser, *, wind: bool = True) -> None:
+    """Launch rail, wind and pad options shared by ``simulate`` and ``dispersion``.
+
+    With ``wind=False`` only ``--wind-from`` of the wind options is added (for
+    commands that sweep the wind speed themselves).
+    """
     default = LaunchSite()
     cmd.add_argument(
         "--rail",
@@ -1142,13 +1146,14 @@ def _add_site_arguments(cmd: argparse.ArgumentParser) -> None:
         metavar="DEG",
         help="compass bearing the rail leans towards (default: 0, north)",
     )
-    cmd.add_argument(
-        "--wind",
-        type=_non_negative,
-        default=0.0,
-        metavar="M/S",
-        help="wind speed 10 m above the pad (default: 0, calm)",
-    )
+    if wind:
+        cmd.add_argument(
+            "--wind",
+            type=_non_negative,
+            default=0.0,
+            metavar="M/S",
+            help="wind speed 10 m above the pad (default: 0, calm)",
+        )
     cmd.add_argument(
         "--wind-from",
         type=float,
@@ -1156,17 +1161,18 @@ def _add_site_arguments(cmd: argparse.ArgumentParser) -> None:
         metavar="DEG",
         help="compass bearing the wind blows from (default: 270, west)",
     )
-    cmd.add_argument(
-        "--wind-profile",
-        metavar="CSV",
-        help="layered wind from a file of height, speed, direction rows "
-        "(replaces --wind and --wind-from; see docs/dispersion.md)",
-    )
-    cmd.add_argument(
-        "--into-wind",
-        action="store_true",
-        help="lean the rail (by --tilt) toward where the wind comes from",
-    )
+    if wind:
+        cmd.add_argument(
+            "--wind-profile",
+            metavar="CSV",
+            help="layered wind from a file of height, speed, direction rows "
+            "(replaces --wind and --wind-from; see docs/dispersion.md)",
+        )
+        cmd.add_argument(
+            "--into-wind",
+            action="store_true",
+            help="lean the rail (by --tilt) toward where the wind comes from",
+        )
     cmd.add_argument(
         "--elevation",
         type=parse_altitude,

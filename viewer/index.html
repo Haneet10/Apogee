@@ -29,10 +29,6 @@
       <p id="replay-note" class="replay-note" hidden><span></span> <a href="#landing">Back to the landing map</a></p>
     </div>
     <div class="actions">
-      <div id="examples" class="segmented examples" role="group" aria-label="Example flight">
-        <button type="button" data-file="flights/kestrel-ab.json" aria-pressed="true" title="Kestrel with active airbrakes flying to a target apogee">Airbrakes</button>
-        <button type="button" data-file="flights/kestrel.json" aria-pressed="false" title="Kestrel flying passively">Passive</button>
-      </div>
       <button type="button" id="open" class="btn">
         <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
         <span>Open flight</span>
@@ -49,6 +45,37 @@
     <button type="button" id="error-close" class="btn">Dismiss</button>
   </div>
 
+  <section id="design" class="design" aria-labelledby="design-title" hidden>
+    <h2 class="label design-title" id="design-title">Design<span> the flight</span></h2>
+    <button type="button" class="d-toggle" aria-expanded="false" aria-controls="design">
+      <span class="d-toggle-label">Design</span>
+      <span class="d-toggle-value" data-part="choice"></span>
+      <span class="d-toggle-action">Change</span>
+    </button>
+    <div class="d-group d-motors">
+      <span class="d-label" id="d-motor-label">Motor</span>
+      <div class="d-motors-list" role="radiogroup" aria-labelledby="d-motor-label" data-part="motors"></div>
+    </div>
+    <div class="d-group">
+      <span class="d-label" id="d-wind-label">Wind</span>
+      <div class="d-row">
+        <div class="segmented" role="radiogroup" aria-labelledby="d-wind-label" data-part="winds"></div>
+        <span class="d-unit" data-part="wind-from"></span>
+      </div>
+    </div>
+    <div class="d-group" data-part="target-group">
+      <span class="d-label" id="d-target-label">Airbrake target</span>
+      <div class="d-row">
+        <div class="segmented targets" role="radiogroup" aria-labelledby="d-target-label" data-part="targets"></div>
+        <span class="d-unit">m</span>
+      </div>
+    </div>
+    <div class="d-outcome" aria-live="polite">
+      <p class="d-verdict" data-part="verdict"></p>
+      <ul class="d-checks" data-part="checks" hidden></ul>
+    </div>
+  </section>
+
   <dl id="summary" class="summary" aria-label="Flight summary"></dl>
 
   <main id="stage" class="stage">
@@ -64,6 +91,20 @@
         </div>
         <button type="button" id="reset-view" class="btn small" title="Reset the view (R)">Reset view</button>
       </figcaption>
+      <section id="intro" class="intro" aria-labelledby="intro-title" hidden>
+        <p class="intro-eyebrow">6-DOF rocket flight simulator</p>
+        <h2 id="intro-title">Fly the rocket before you build it.</h2>
+        <p class="intro-body">Apogee predicts a high-power rocket's whole flight from its design, in six degrees of freedom. <span id="intro-flight">This is Kestrel flying itself to a target with airbrakes.</span></p>
+        <dl class="intro-proof">
+          <div><dt>vs RocketPy</dt><dd>0.03<span class="unit">%</span></dd></div>
+          <div><dt>Airbrake spread</dt><dd>±5.8<span class="unit">m</span></dd></div>
+          <div><dt>Checked against</dt><dd>OpenRocket</dd></div>
+        </dl>
+        <div class="intro-actions">
+          <button type="button" class="btn primary" id="intro-design">Design a flight</button>
+          <button type="button" class="btn" id="intro-close">Watch this one</button>
+        </div>
+      </section>
       <div class="stage-frame">
         <canvas id="scene" tabindex="0" role="img" aria-label="3D view of the flight"></canvas>
         <div id="scene-labels" class="scene-labels" aria-hidden="true"></div>
@@ -126,6 +167,19 @@
       <ol id="events" class="events"></ol>
       <ul id="warnings" class="warnings" hidden></ul>
     </section>
+    <section id="reach" class="reach" aria-labelledby="reach-title" hidden>
+      <div class="panel-head">
+        <span class="label" id="reach-title">Every motor, this wind</span>
+        <ul class="legend reach-legend" aria-hidden="true">
+          <li><span class="mark bar"></span>Passive apogee</li>
+          <li><span class="mark hatch"></span>Airbrake reach</li>
+          <li><span class="mark dot"></span>This setting</li>
+        </ul>
+      </div>
+      <div class="reach-rows" data-part="rows"></div>
+      <p class="caption reach-caption" data-part="caption"></p>
+    </section>
+
     <section id="stability" class="stab" aria-labelledby="stab-title" hidden>
       <div class="stab-main">
         <div class="panel-head">
@@ -241,6 +295,7 @@ apogee simulate my_rocket.yaml --json flight.json</code></pre>
         <div><dt><kbd>1</kbd>–<kbd>4</kbd></dt><dd>Playback speed</dd></div>
         <div><dt><kbd>C</kbd></dt><dd>Next camera</dd></div>
         <div><dt><kbd>R</kbd></dt><dd>Reset the 3D view</dd></div>
+        <div><dt><kbd>D</kbd></dt><dd>Design panel</dd></div>
       </dl>
     </div>
     <div class="foot-col">

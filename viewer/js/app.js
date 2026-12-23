@@ -2,6 +2,14 @@
 
 import { Attitude } from "./attitude.js";
 import { Charts } from "./charts.js";
+import {
+  DesignFileError,
+  DesignPanel,
+  describeRun as describeDesign,
+  parseDesigns,
+  selectionFromQuery,
+  selectionToQuery,
+} from "./design.js";
 import { FlightFileError, parseFlight, phaseKind, phaseLabel, shortEventName } from "./flight.js";
 import { fmt, missionTime } from "./format.js";
 import {
@@ -138,6 +146,105 @@ const rangeMap = new RangeMap($("#landing"), palette, {
 });
 rangeMap.onWake = () => wake();
 
+// --- Design panel and intro ----------------------------------------------------
+
+const DESIGNS_FILE = "flights/designs/designs.json";
+const design = new DesignPanel($("#design"), $("#reach"), {
+  base: new URL(DESIGNS_FILE, location.href).href,
+  onFly: (run) => flyDesign(run),
+});
+let flyToken = 0;
+
+/** Load one precomputed run from the design grid and play it from the rail. */
+async function flyDesign(run) {
+  const token = ++flyToken;
+  const panel = $("#design");
+  panel.classList.remove("detached");
+  const slow = setTimeout(() => panel.setAttribute("aria-busy", "true"), 150);
+  try {
+    const doc = await design.fetchRun(run);
+    if (token !== flyToken) return;
+    loadFlight(doc, { autoplay: true });
+  } catch (err) {
+    if (token !== flyToken) return;
+    console.error(err);
+    showError(`That flight did not load (${err.message}). Check your connection and pick the setting again.`);
+    return;
+  } finally {
+    clearTimeout(slow);
+    if (token === flyToken) panel.removeAttribute("aria-busy");
+  }
+  $("#replay-note").hidden = true;
+  const motor = design.space.motorsByKey.get(run.motor);
+  $("#source-note").textContent = `The flight above: ${describeDesign(run, motor, design.space).text}`;
+  $("#intro-flight").textContent = introLine(run, motor);
+  try {
+    history.replaceState(null, "", selectionToQuery(design.sel, location.search) + location.hash);
+  } catch { /* file:// pages cannot rewrite the URL */ }
+}
+
+function introLine(run, motor) {
+  const wind = run.wind > 0 ? `a ${fmt(run.wind, 0)} m/s wind` : "calm air";
+  const rocket = design.space.rocket;
+  return run.target == null
+    ? `Playing now: ${rocket} on a ${motor.name} in ${wind}, airbrakes stowed.`
+    : `Playing now: ${rocket} on a ${motor.name}, flying itself to ${fmt(run.target, 0)} m with airbrakes in ${wind}.`;
+}
+
+/** Point the design panel away from the grid while another flight plays. */
+function detachDesign(text) {
+  if (!design.space) return;
+  flyToken++;
+  $("#design").classList.add("detached");
+  const v = $("#design [data-part=verdict]");
+  v.dataset.word = "detached";
+  v.textContent = `${text} Pick any setting to fly the design grid again.`;
+}
+
+async function loadDesigns() {
+  try {
+    const res = await fetch(DESIGNS_FILE, { cache: "no-cache" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const space = parseDesigns(await res.json());
+    const sel = selectionFromQuery(location.search, space);
+    design.setSpace(space, sel);
+    return { space, linked: !!sel };
+  } catch (err) {
+    if (!(err instanceof DesignFileError)) console.warn("No design grid, playing the example:", err);
+    else console.warn(err.message);
+    return null;
+  }
+}
+
+const intro = $("#intro");
+function seenIntro() {
+  try { return sessionStorage.getItem("apogee-intro") === "seen"; } catch { return false; }
+}
+function closeIntro({ focus } = {}) {
+  if (intro.hidden || intro.classList.contains("leaving")) return;
+  try { sessionStorage.setItem("apogee-intro", "seen"); } catch { /* private mode */ }
+  const done = () => { intro.hidden = true; intro.classList.remove("leaving"); };
+  if (reducedMotion) done();
+  else {
+    intro.classList.add("leaving");
+    setTimeout(done, 260);
+  }
+  if (focus) focus.focus({ preventScroll: true });
+}
+function openDesign() {
+  closeIntro();
+  design.expand(true);
+  const target = $("#design").hidden ? null : $("#design [aria-checked=true]");
+  if (!target) return;
+  $("#design").scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "nearest" });
+  target.focus({ preventScroll: true });
+}
+$("#intro-close").addEventListener("click", () => closeIntro({ focus: $("#play") }));
+$("#intro-design").addEventListener("click", openDesign);
+$("#scene").addEventListener("pointerdown", () => closeIntro());
+$("#play").addEventListener("click", () => closeIntro());
+$("#scrub").addEventListener("pointerdown", () => closeIntro());
+
 // --- Loading ----------------------------------------------------------------
 
 function loadFlight(doc, { autoplay }) {
@@ -163,9 +270,6 @@ const EXAMPLE_NOTES = {
 
 async function loadExample(file) {
   $("#replay-note").hidden = true;
-  for (const b of document.querySelectorAll("#examples button")) {
-    b.setAttribute("aria-pressed", String(b.dataset.file === file));
-  }
   try {
     let res = await fetch(file, { cache: "no-cache" });
     if (!res.ok && file !== "flights/kestrel.json") {
@@ -204,7 +308,7 @@ async function loadFile(file) {
     }
     loadFlight(doc, { autoplay: true });
     $("#replay-note").hidden = true;
-    for (const b of document.querySelectorAll("#examples button")) b.setAttribute("aria-pressed", "false");
+    detachDesign(`Showing ${file.name}, opened from your computer.`);
     $("#source-note").textContent = `Showing ${file.name}, read in your browser. Nothing was uploaded.`;
   } catch (err) {
     const known = err instanceof FlightFileError || err instanceof LandingFileError;
@@ -489,8 +593,8 @@ async function replayRun(run) {
     showError(`Run ${run.run}'s flight did not load (${err.message}). The map may be newer than its replays; reload the page.`);
     return;
   }
-  for (const b of document.querySelectorAll("#examples button")) b.setAttribute("aria-pressed", "false");
   const label = run.run ? `Run ${run.run} of ${app.map.runs.length}` : "The nominal flight";
+  detachDesign(`Showing ${label.charAt(0).toLowerCase()}${label.slice(1)} from the landing map.`);
   const note = $("#replay-note");
   note.querySelector("span").textContent = `${label} from the landing map, ${distanceText(run.distance)} ${compass16(run.bearing)}.`;
   note.hidden = false;
@@ -677,9 +781,6 @@ $("#reset-view").addEventListener("click", () => { scene.resetView(); wake(); })
 for (const b of document.querySelectorAll("#camera button")) {
   b.addEventListener("click", () => { scene.setMode?.(b.dataset.mode); wake(); });
 }
-for (const b of document.querySelectorAll("#examples button")) {
-  b.addEventListener("click", () => loadExample(b.dataset.file));
-}
 function nextCamera() {
   if (!scene.setMode) return;
   const modes = ["auto", "chase", "ground", "orbit"];
@@ -764,6 +865,8 @@ document.addEventListener("keydown", (e) => {
     4: () => setSpeed(SPEEDS[3]),
     r: () => { scene.resetView(); wake(); },
     c: () => nextCamera(),
+    d: () => openDesign(),
+    Escape: () => closeIntro(),
   };
   const action = actions[e.key];
   if (!action) return;
@@ -773,4 +876,11 @@ document.addEventListener("keydown", (e) => {
 });
 
 setSpeed(1);
-loadExample("flights/kestrel-ab.json");
+const designs = await loadDesigns();
+if (designs) {
+  intro.hidden = designs.linked || seenIntro();
+  flyDesign(design.current());
+} else {
+  intro.hidden = seenIntro();
+  loadExample("flights/kestrel-ab.json");
+}

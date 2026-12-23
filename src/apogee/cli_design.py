@@ -9,6 +9,10 @@
 ``apogee stability [ROCKET]``
     The static margin through the flight: CG and CP at each event, the
     minimum and when it happens, max dynamic pressure, and a margin trace.
+``apogee explore [ROCKET]``
+    Fly a grid of motors, winds and airbrake targets and write a playback
+    file for each plus a ``designs.json`` manifest, for the viewer's design
+    panel.
 ``apogee import DESIGN.ork``
     Translate an OpenRocket design into a rocket YAML file, listing what was
     approximated or left out, with its mass, CG, CP and margin.
@@ -31,6 +35,7 @@ import numpy as np
 from apogee import cli
 from apogee.aero import Aerodynamics
 from apogee.environment import LaunchSite
+from apogee.explore import explore
 from apogee.flight import FlightError, simulate
 from apogee.motors import CatalogEntry, MotorCatalog, MotorNotFoundError, resolve_motor
 from apogee.openrocket import read_ork
@@ -418,6 +423,86 @@ def _cmd_pick(args: argparse.Namespace, out: TextIO) -> int:
     return 0
 
 
+# --- apogee explore -------------------------------------------------------------
+
+
+def _cmd_explore(args: argparse.Namespace, out: TextIO) -> int:
+    try:
+        rocket = load_rocket(args.file or cli.example_path("kestrel-airbrakes.yaml"))
+        catalog = _catalog(args)
+        site = LaunchSite(
+            rail_length=args.rail, tilt=args.tilt, heading=args.heading, altitude=args.elevation
+        )
+        if args.motors:
+            motors = [catalog.get(name) for name in args.motors]
+        else:
+            motors = [
+                e
+                for e in catalog.search("")
+                if (fit := rocket.motor_fit(e.motor)).fits and not fit.adapter
+            ]
+        if not motors:
+            return cli._error(f"no catalogue motor fits {rocket.name}; see `apogee motors --fits`")
+        interactive = sys.stderr.isatty() and out is sys.stdout
+
+        def progress(done: int, total: int) -> None:
+            if interactive:
+                print(f"\rflown {done}/{total}", end="", file=sys.stderr, flush=True)
+
+        space = explore(
+            rocket,
+            motors,
+            args.winds,
+            args.targets or [],
+            site=site,
+            wind_from=args.wind_from,
+            dt=args.dt,
+            workers=args.workers,
+            progress=progress,
+        )
+        if interactive:
+            print("\r" + " " * 20 + "\r", end="", file=sys.stderr, flush=True)
+        path = space.write(args.out)
+    except (
+        FileNotFoundError,
+        NotADirectoryError,
+        RocketFileError,
+        MotorNotFoundError,
+        FlightError,
+        ValueError,
+    ) as exc:
+        return cli._error(exc)
+    except OSError as exc:
+        return cli._error(f"cannot write to {args.out}: {exc.strerror or exc}")
+
+    m = space.manifest
+    out.write(
+        f"{rocket.name}  ·  {len(m['motors'])} motors × {len(m['winds'])} winds × "
+        f"{len(m['targets'])} settings = {len(m['runs'])} flights\n"
+    )
+    out.write(
+        cli._site_description(site).split("  ·  ")[0] + f"  ·  wind from "
+        f"{cli.compass(args.wind_from)} ({args.wind_from:g}°)\n\n"
+    )
+    names = {mo["key"]: mo["name"] for mo in m["motors"]}
+    columns = [("Motor", ""), ("Wind", "m/s"), ("Passive", "m")]
+    columns += [(f"→ {t:,.0f}", "m") for t in m["targets"][1:]]
+    rows = []
+    for key in names:
+        for w in m["winds"]:
+            cell = [r for r in m["runs"] if r["motor"] == key and r["wind"] == w]
+            row = [names[key], f"{w:g}", f"{cell[0]['apogee']:,.0f}"]
+            row += [f"{r['apogee']:,.0f}" for r in cell[1:]]
+            rows.append(row)
+    cli._table(columns, rows, out, left=1)
+    if m["targets"][1:]:
+        out.write(
+            "Columns after Passive are the apogee with the airbrakes aiming for that target.\n"
+        )
+    out.write(f"\nWrote {len(space.files)} playback files and {path}\n")
+    return 0
+
+
 # --- apogee stability ----------------------------------------------------------
 
 _SPARK = " ▁▂▃▄▅▆▇█"
@@ -676,6 +761,58 @@ def add_parsers(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-a
     stab.add_argument("--csv", metavar="FILE", help="also write the margin at every step")
     _add_motor_dir(stab)
     stab.set_defaults(handler=_cmd_stability)
+
+    exp = sub.add_parser(
+        "explore",
+        help="fly a grid of motors, winds and targets for the viewer",
+        description="Fly the rocket on every motor, wind and airbrake target in a grid and "
+        "write a playback file for each plus a designs.json manifest. The viewer's design "
+        "panel re-flies the rocket from these files without running the solver.",
+        epilog="examples:  apogee explore   ·   apogee explore my_rocket.yaml --winds 0 5 10 "
+        "--targets 3000 3500 --out designs   ·   apogee explore --motors M1670 L2200G",
+    )
+    exp.add_argument(
+        "file",
+        metavar="ROCKET",
+        nargs="?",
+        help="rocket description (.yaml or .ork); default: the Kestrel AB example",
+    )
+    exp.add_argument(
+        "--motors",
+        nargs="+",
+        metavar="NAME",
+        help="motors to fly (default: every catalogue motor that fits without an adapter)",
+    )
+    exp.add_argument(
+        "--winds",
+        nargs="+",
+        type=cli._non_negative,
+        default=[0.0, 4.0, 8.0],
+        metavar="M/S",
+        help="wind speeds 10 m above the pad (default: 0 4 8)",
+    )
+    exp.add_argument(
+        "--targets",
+        nargs="+",
+        type=cli.parse_altitude,
+        metavar="ALT",
+        help="apogees for the airbrakes to aim for; a passive flight is always flown too",
+    )
+    exp.add_argument(
+        "--out",
+        default="designs",
+        metavar="DIR",
+        help="folder for the manifest and flights (default: designs)",
+    )
+    cli._add_site_arguments(exp, wind=False)
+    exp.add_argument(
+        "--dt", type=float, default=0.01, metavar="S", help="6-DOF time step (default: 0.01)"
+    )
+    exp.add_argument(
+        "--workers", type=cli._positive_int, metavar="N", help="processes (default: CPUs, ≤ 8)"
+    )
+    _add_motor_dir(exp)
+    exp.set_defaults(handler=_cmd_explore)
 
     imp = sub.add_parser(
         "import",

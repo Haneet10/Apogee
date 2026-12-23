@@ -45,7 +45,7 @@ from dataclasses import dataclass, field
 from apogee.aero import Aerodynamics
 from apogee.earth import G0
 from apogee.environment import LaunchSite
-from apogee.flight import FlightError, simulate
+from apogee.flight import Flight, FlightError, simulate
 from apogee.motors import CatalogEntry
 from apogee.rocket import MotorFit, Rocket
 from apogee.stability import stability_history
@@ -56,6 +56,7 @@ __all__ = [
     "Candidate",
     "Check",
     "PickResult",
+    "grade",
     "pick_motors",
 ]
 
@@ -174,6 +175,33 @@ def _grade(
 ) -> Candidate:
     flown = rocket.with_motor(entry.motor)
     flight = simulate(flown, site, dt=dt, descent_dt=0.25, airbrakes=False)
+    return grade(flown, entry, fit, site, flight, ceiling=ceiling, mach_limit=mach_limit)
+
+
+def grade(
+    flown: Rocket,
+    entry: CatalogEntry,
+    fit: MotorFit,
+    site: LaunchSite,
+    flight: Flight,
+    *,
+    ceiling: float | None = None,
+    mach_limit: float | None = None,
+) -> Candidate:
+    """Grade a flight already flown on ``entry`` against the pre-flight checks.
+
+    Args:
+        flown: The rocket carrying the motor (``rocket.with_motor(entry.motor)``).
+        entry: The motor's catalogue entry.
+        fit: How it sits in the mount.
+        site: Where it flew (for the rail length in the advice).
+        flight: Its passive flight.
+        ceiling: Altitude limit [m], if any.
+        mach_limit: Highest Mach the drag model is trusted to (default: from
+            :meth:`~apogee.aero.Aerodynamics.max_reliable_mach`).
+    """
+    if mach_limit is None:
+        mach_limit = Aerodynamics(flown).max_reliable_mach()
     stab = stability_history(flight)
     low = stab.minimum
     mass = flown.mass_properties(0.0).mass

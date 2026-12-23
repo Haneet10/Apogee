@@ -77,5 +77,7 @@ jobs:
           apogee simulate --wind 4 --dt 0.05 -o none --json viewer/flights/kestrel.json
           apogee dispersion --wind-profile examples/winds-aloft.csv --field examples/sod-farm.csv \
             --runs 6 --dt 0.05 -o none --map viewer/flights/landing.json --replays viewer/flights/landing
+          apogee explore --motors L2200G M1670 --winds 0 4 --targets 4400 --dt 0.05 \
+            --out viewer/flights/designs
       - name: Test
         run: node --test tests/viewer/*.test.mjs

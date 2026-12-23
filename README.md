@@ -4,11 +4,11 @@
 
 Give the rocket **airbrakes** and Apogee flies a simulated flight computer too: noisy barometer and IMU, a Kalman filter, in-flight drag learning and a predictive controller that opens the panels just enough to stop on a target apogee. Over 100 scattered flights it cuts the apogee spread from ±217 m flown passively to ±5.8 m, with 98 flights within 15 m of the target.
 
-**[Watch Kestrel fly itself to 4,400 m in 3D →](https://haneet10.github.io/Apogee/)**
+**[Watch Kestrel fly itself to 4,400 m in 3D, then re-fly it on another motor, wind or target →](https://haneet10.github.io/Apogee/)**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/viewer-dark.png">
-  <img alt="The Apogee flight viewer nine seconds into Kestrel's flight: a 3D trajectory from pad to apogee and landing, live telemetry, and the rocket's outline tilted 4.8 degrees into the wind" src="docs/img/viewer-light.png">
+  <img alt="The Apogee flight viewer three seconds into Kestrel AB's flight: the design strip with five motors, wind and airbrake target above the summary, an intro card over the 3D chase view of the rocket under thrust, and live telemetry" src="docs/img/viewer-light.png">
 </picture>
 
 ## Quick start
@@ -51,7 +51,12 @@ Every time step goes to the CSV for plotting. Add `--json flight.json` and open 
 apogee simulate my_rocket.yaml --json flight.json
 ```
 
-Open [haneet10.github.io/Apogee](https://haneet10.github.io/Apogee/), choose **Open flight** (or drop the file on the page) and the flight plays back in 3D: the rocket modelled from its own design file (nose profile, body sections, fins, airbrake panels), its exhaust plume and smoke trail drifting in the wind, the drogue and main canopies opening, all over terrain under a day or dusk sky. A directed camera cuts from a ground tracking camera at liftoff to a chase camera for the coast; **Chase**, **Ground** and **Orbit** pin one. Altitude, speed, acceleration and airbrake extension plot against time, with live telemetry, the flight computer's predicted apogee, the rocket's outline tilting with its attitude (CG and CP marked), and every event one click away. Play at 1× to 64×, scrub the timeline or the plots, and use the keyboard (`Space`, `←` `→`, `,` `.`, `C`). The file is read in your browser and never uploaded. The page opens on Kestrel AB, flown by the current code on every push. Details and the file format: [`docs/viewer.md`](docs/viewer.md).
+Open [haneet10.github.io/Apogee](https://haneet10.github.io/Apogee/), choose **Open flight** (or drop the file on the page) and the flight plays back in 3D: the rocket modelled from its own design file (nose profile, body sections, fins, airbrake panels), its exhaust plume and smoke trail drifting in the wind, the drogue and main canopies opening, all over terrain under a day or dusk sky. A directed camera cuts from a ground tracking camera at liftoff to a chase camera for the coast; **Chase**, **Ground** and **Orbit** pin one. Altitude, speed, acceleration and airbrake extension plot against time, with live telemetry, the flight computer's predicted apogee, the rocket's outline tilting with its attitude (CG and CP marked), and every event one click away. Play at 1× to 64×, scrub the timeline or the plots, and use the keyboard (`Space`, `←` `→`, `,` `.`, `C`). The file is read in your browser and never uploaded. The page opens on Kestrel AB, flown by the current code on every push, with a **design strip** that re-flies it on any of five motors, three winds and five airbrake settings (75 flights computed ahead of time by `apogee explore`) and a chart of every motor's apogee and airbrake reach in the chosen wind. Details and the file formats: [`docs/viewer.md`](docs/viewer.md).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/viewer-design-dark.png">
+  <img alt="The viewer's design chart: five motors on a kilometre axis in an 8 m/s wind, each with its passive apogee, the height its airbrakes can take away hatched, a dashed 4,000 m target line and where each motor tops out" src="docs/img/viewer-design-light.png">
+</picture>
 
 ![Landing points of 300 simulated Kestrel flights scattered around a 95 % landing ellipse, 2 km east of the pad](docs/img/dispersion.png)
 
@@ -171,7 +176,7 @@ Apogee carries sixteen certified K to M motors (and reads your own `.eng` and `.
    Cesaroni L851      75    3,679   3,268  1.02  10.1      28.4   9.1    2.45      0
 ```
 
-Same impulse, 600 m apart: the slow-burning M650W loses far less to drag, but it only just clears the thrust-to-weight advice. Details: [`docs/motors.md`](docs/motors.md).
+Same impulse, 600 m apart: the slow-burning M650W loses far less to drag, but it only just clears the thrust-to-weight advice. `apogee explore --winds 0 4 8 --targets 3000 4000` flies every motor in every wind and at every airbrake target in one go (in parallel) and writes the grid the viewer's design strip plays. Details: [`docs/motors.md`](docs/motors.md), [`docs/viewer.md`](docs/viewer.md#the-design-panel).
 
 ### Your own rocket
 

@@ -35,7 +35,16 @@ def test_common_alternate_spellings(value, si):
 
 @pytest.mark.parametrize(
     ("value", "si"),
-    [("3 inches", 0.0762), ("1 inch", 0.0254), ("2 feet", 0.6096), ("1 foot", 0.3048)],
+    [
+        ("3 inches", 0.0762),
+        ("1 inch", 0.0254),
+        ("2 feet", 0.6096),
+        ("1 foot", 0.3048),
+        ("1.5 metres", 1.5),
+        ("2 meters", 2.0),
+        ("12 centimetres", 0.12),
+        ("98 millimeters", 0.098),
+    ],
 )
 def test_spelled_out_lengths(value, si):
     assert parse_length(value) == pytest.approx(si)
@@ -43,7 +52,12 @@ def test_spelled_out_lengths(value, si):
 
 @pytest.mark.parametrize(
     ("value", "si"),
-    [("250 grams", 0.25), ("1 pound", 0.45359237), ("4 ounces", 0.1133980925)],
+    [
+        ("250 grams", 0.25),
+        ("1 pound", 0.45359237),
+        ("4 ounces", 0.1133980925),
+        ("1.2 kilograms", 1.2),
+    ],
 )
 def test_spelled_out_masses(value, si):
     assert parse_mass(value) == pytest.approx(si)

@@ -37,7 +37,8 @@ Everything else goes in a body tube's `contents`.
 
 * **Units.** Every length and mass may carry a unit: `mm`, `cm`, `m`, `in`,
   `ft` and `g`, `kg`, `oz`, `lb` (or `lbs`), and the spelled-out names
-  (`3 inches`, `2 feet`, `250 grams`, `4 ounces`, `1 pound`) work too. Bare
+  (`3 inches`, `2 feet`, `98 millimetres`, `250 grams`, `1.2 kilograms`,
+  `4 ounces`, `1 pound`, with metre or meter spelling) work too. Bare
   numbers are SI. Densities
   take `kg/m3` or `g/cm3` (also written `kg/m^3`, `g/cm^3` or `g/cc`).
 * **Position.** Inside a tube, `position` is the distance from the tube's front

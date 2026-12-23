@@ -13,6 +13,16 @@ Altitude comes in two flavours in atmospheric work:
 The two are related through the effective Earth radius ``r0`` used by the
 standard: ``H = r0 z / (r0 + z)``.
 
+Quick use::
+
+    >>> from apogee.earth import geometric_altitude, geopotential_altitude, gravity
+    >>> round(gravity(3_000.0), 4)                  # m/s² at 3 km
+    9.7974
+    >>> round(geopotential_altitude(11_000.0), 1)   # tropopause, geometric -> H
+    10981.0
+    >>> round(geometric_altitude(20_000.0), 1)      # stratosphere base, H -> z
+    20063.1
+
 Reference: *U.S. Standard Atmosphere, 1976*, NOAA-S/T 76-1562, U.S. Government
 Printing Office, Washington D.C., 1976, equations 18 and 19.
 """

@@ -21,6 +21,7 @@ from apogee.dragcurve import DragCurve
 from apogee.environment import LaunchSite, Wind
 from apogee.flight import simulate
 from apogee.openrocket import read_ork
+from apogee.rocket import load_rocket
 from apogee.rotation import rotate
 
 REF_DIR = Path(__file__).parents[1] / "validation" / "openrocket"
@@ -134,3 +135,79 @@ def test_own_drag_flies_higher_by_the_motor_on_base_drag(kestrel):
     )
     flat = simulate(no_motor_on, site_for(REF["flights"]["calm"]))
     assert flat.apogee == pytest.approx(REF["flights"]["calm"]["apogee"], rel=0.01)
+
+
+# Motor finder and stability: Kestrel on each of the twelve catalogue motors that
+# `apogee pick --adapters` flies, flown by OpenRocket with its own thrust curves.
+MOTOR_FLIGHTS = REF["motor_flights"]
+
+
+def openrocket_motor(m):
+    from apogee.motor import Motor
+
+    return Motor(
+        designation=m["common_name"],
+        manufacturer=m["manufacturer"],
+        diameter=m["diameter"],
+        length=m["length"],
+        delays=(),
+        propellant_mass=m["launch_mass"] - m["burnout_mass"],
+        loaded_mass=m["launch_mass"],
+        time=np.array(m["time"]),
+        thrust=np.array(m["thrust"]),
+    )
+
+
+@pytest.fixture(scope="module")
+def catalogue_flights():
+    """Each motor flown as `apogee pick` flies it: catalogue curve, Apogee's own drag."""
+    from apogee.motors import MotorCatalog
+
+    kestrel = load_rocket(example_path("rocket.yaml"))
+    catalog = MotorCatalog.load(use_env=False)
+    out = {}
+    for name in MOTOR_FLIGHTS:
+        (entry,) = catalog.search(name)
+        out[name] = simulate(kestrel.with_motor(entry.motor), LaunchSite(), airbrakes=False)
+    return out
+
+
+def test_all_twelve_pick_motors_are_in_the_reference():
+    assert len(MOTOR_FLIGHTS) == 12
+    assert {"Cesaroni M1670", "AeroTech M650W", "Cesaroni K360"} <= set(MOTOR_FLIGHTS)
+
+
+@pytest.mark.parametrize("name", sorted(MOTOR_FLIGHTS))
+def test_same_curve_and_drag_fly_to_the_same_apogee(kestrel, name):
+    ref = MOTOR_FLIGHTS[name]
+    rocket = replace(kestrel, drag_curve=openrocket_drag()).with_motor(
+        openrocket_motor(ref["motor"])
+    )
+    ours = simulate(rocket, LaunchSite(), dt=0.02, airbrakes=False)
+    assert ours.apogee == pytest.approx(ref["apogee"], rel=0.004)
+    assert ours.rail_exit_speed == pytest.approx(ref["rail_exit_speed"], rel=0.02)
+
+
+def test_motor_ranking_matches_openrocket(catalogue_flights):
+    ours = sorted(MOTOR_FLIGHTS, key=lambda n: -catalogue_flights[n].apogee)
+    theirs = sorted(MOTOR_FLIGHTS, key=lambda n: -MOTOR_FLIGHTS[n]["apogee"])
+    # The only swap is K650 / K828FJ: Apogee's K828FJ curve (RocketPy's file)
+    # carries 2,072 N·s, OpenRocket's 2,160 N·s, so they are different motors.
+    swapped = [i for i, (a, b) in enumerate(zip(ours, theirs, strict=True)) if a != b]
+    assert {ours[i] for i in swapped} <= {"Cesaroni K650", "AeroTech K828FJ"}
+
+
+@pytest.mark.parametrize("name", sorted(MOTOR_FLIGHTS))
+def test_stability_through_the_flight_matches_openrocket(catalogue_flights, name):
+    from apogee.stability import stability_history
+
+    stem = "kestrel-motor-" + "-".join(name.split())
+    with (REF_DIR / f"{stem}.csv").open() as fh:
+        rows = [r for r in csv.DictReader(fh) if r["stability"]]
+    t_or = np.array([float(r["time"]) for r in rows])
+    s_or = np.array([float(r["stability"]) for r in rows])
+    stab = stability_history(catalogue_flights[name])
+    window = stab.in_window & (stab.t >= stab.rail_exit_time + 0.1)
+    gap = np.abs(stab.margin[window] - np.interp(stab.t[window], t_or, s_or))
+    assert gap.max() < 0.25  # calibres, through the whole ascent
+    assert stab.burnout_margin == pytest.approx(np.interp(stab.burnout_time, t_or, s_or), abs=0.1)

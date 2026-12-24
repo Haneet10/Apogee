@@ -51,6 +51,7 @@ jobs:
           apogee stability --wind 6 --dt 0.05 --csv stability.csv
           test "$(wc -l < stability.csv)" -gt 100
           test "$(wc -l < dispersion.csv)" -eq 9
+          apogee dispersion --wind 4 --runs 4 --dt 0.05 -o none --budget | grep -q "matters most"
           apogee dispersion --wind-profile examples/winds-aloft.csv --field examples/sod-farm.csv --runs 6 --dt 0.05 -o none --map landing.json --replays replays --table 3
           python -c "import json; d = json.load(open('landing.json')); assert d['format'] == 'apogee-dispersion' and len(d['ellipses']) == 3 and d['runs'][0]['replay'] == 'replays/run-001.json'"
           apogee simulate --wind 4 --tilt 3 --into-wind --dt 0.05 -o none

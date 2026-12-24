@@ -18,7 +18,7 @@ pip install git+https://github.com/Haneet10/Apogee
 apogee simulate --wind 4
 ```
 
-With no file it flies the built-in example, Kestrel: a 4-inch fiberglass rocket on a 75 mm M motor, launched into a 4 m/s west wind.
+New here? The [usage guide](docs/usage.md) walks one rocket from a design to launch day, one command per step. With no file every command flies the built-in example, Kestrel: a 4-inch fiberglass rocket on a 75 mm M motor, launched into a 4 m/s west wind.
 
 ```
 Event                     Time  Altitude  Speed
@@ -155,7 +155,20 @@ Add `--replays landing/` and open the map in the [viewer](https://haneet10.githu
   <img alt="The viewer's landing-zone map: 100 Kestrel landings over a hatched sod farm, the 1, 2 and 3 sigma ellipses over a shaded probability field, one run's path drawn from the pad to its landing 4.4 km east-south-east, a wind rose, and the recovery summary: 93 % of landings in the field" src="docs/img/viewer-landing-light.png">
 </picture>
 
-The defaults, the layered wind, the probability grid and the map file are in [`docs/dispersion.md`](docs/dispersion.md).
+Which uncertainty is worth pinning down? `--budget` moves each input by its 1σ on its own (17 more flights) and splits the spread between them:
+
+```
+Input           ±1σ     Apogee  Share  Landing  Share
+                           [m]    [%]      [m]    [%]
+──────────────  ──────  ──────  ─────  ───────  ─────
+Drag            ±5 %      -157     52       55      1
+Motor impulse   ±3 %      +150     47       63      1
+Airframe mass   ±2 %       -17      1       29      0
+Wind speed      ±1 m/s      -8      0      529     48
+Wind direction  ±15°        +0      0      537     49
+```
+
+Half the apogee uncertainty is drag, so one test flight to measure the drag coefficient is worth more than anything else; the landing point is all wind, direction as much as speed. The defaults, the layered wind, the probability grid, the budget and the map file are in [`docs/dispersion.md`](docs/dispersion.md).
 
 ### Which motor?
 
@@ -311,6 +324,7 @@ air.density                # 1.0581 kg/m³
 - Open drogue and main parachutes at apogee or a set altitude, drift with the wind and land
 - Report apogee, max speed and acceleration, rail-exit speed, descent rates and the landing point, and write every step to CSV
 - Scatter the wind, rail, build and motor over hundreds of flights and map the 95 % landing zone; explore the map and replay any landing in the browser
+- Split the scatter into an error budget: which input (drag, impulse, wind...) drives the apogee and the landing point
 - Read OpenRocket designs (`.ork`) directly, or translate them into rocket files
 - Agree with an independent simulator (RocketPy) to 0.1 % on the ascent, with the remaining differences explained
 - Fly active airbrakes to a target apogee with a simulated flight computer (noisy sensors, Kalman filter, drag learning, predictive control), and measure how well it does over hundreds of scattered flights
@@ -330,6 +344,8 @@ air.density                # 1.0581 kg/m³
 - Flight viewer: ES modules with three.js (vendored, no build step) for the 3D view and 2D canvases for the plots, falling back to a hand-written orthographic line drawing where WebGL is missing, fed by a versioned JSON playback format. Samples are thinned by phase (0.02 s under thrust, 0.1 s coasting, 0.5 s under canopy) with the event steps always kept, so 8,500 RK4 steps become about 1,000 and linear playback stays within 0.5 m of the solution on the way up (tested). Respects `prefers-reduced-motion` and the system colour scheme. Details: [`docs/viewer.md`](docs/viewer.md)
 - Motor finder: catalogue of certified RASP curves (bundled, `APOGEE_MOTOR_PATH`, `--motor-dir`) with name normalisation and fuzzy suggestions; mount fit by diameter, length and overhang with standard-size adapters; each candidate flown through the full 6-DOF solver in parallel and graded against the NAR HPR Safety Code thrust-to-weight rule, NASA Student Launch's 52 ft/s rail exit and in-flight stability. Curves integrate to their certified impulse within 1 %. Details: [`docs/motors.md`](docs/motors.md)
 - Stability through the flight: static margin from the Mach-dependent Barrowman CP against the burning CG at every step, plus the margin with the flight's own angle of attack (Galejs body lift), max dynamic pressure and a verdict over the rail-exit-to-apogee window. Checked against the aerodynamic model at fixed instants (0.005 cal) and the crosswind velocity triangle at rail exit (0.6°). Details: [`docs/stability.md`](docs/stability.md)
+- Design tools checked against independent results: OpenRocket 23.09 flew Kestrel on all twelve motors the finder flies, and on the same thrust curve and drag every apogee agrees within 0.3 % and the ranking matches; the stability margin agrees with OpenRocket's within 0.22 calibres through every ascent; the linear error budget matches a 1,000-flight Monte Carlo run within its sampling error, input by input. Details: [`docs/validation.md`](docs/validation.md#the-design-tools)
+- Error budget: first-order uncertainty propagation (GUM, JCGM 100:2008 §5.1) with central-difference sensitivities, landing covariance `Σ cᵢcᵢᵀ` and its ellipse, shares of variance per input; the one second-order effect it misses (a turned wind shortening the drift by cos θ, 65 m on Kestrel) is shown and tested. Method: [`docs/dispersion.md`](docs/dispersion.md#which-uncertainty-matters-the-error-budget)
 - Monte Carlo dispersion: seeded, parallel, reproducible for any worker count; landing ellipse from the covariance's eigenvectors and the χ² quantile, tested on known rotated Gaussians (axes within 1 %, coverage within 0.6 %). Landing-zone map: layered winds aloft (component interpolation, scaled and turned per draw), 1/2/3σ ellipses at their two-dimensional probabilities, a kernel-density landing-probability grid (Scott bandwidth), and a field-boundary check by signed distance. Method: [`docs/dispersion.md`](docs/dispersion.md)
 - OpenRocket import: the `.ork` XML (zipped, gzipped or plain) translated part by part into Apogee's rocket description, positions resolved from OpenRocket's axial-offset methods, `auto` radii from the parts around them, parachute and shock-cord masses computed as OpenRocket does, motors not in the catalogue read from an `.eng` or RockSim `.rse` file saved beside the design, and anything Apogee cannot represent exactly kept as mass at its centre of gravity or reported. Mapping and validation: [`docs/openrocket.md`](docs/openrocket.md)
 
@@ -341,5 +357,7 @@ pip install -e ".[dev]"
 pytest            # unit tests and doctests
 ruff check . && mypy
 ```
+
+Changes by version: [`CHANGELOG.md`](CHANGELOG.md).
 
 Python 3.11+, NumPy and PyYAML for the solver, pytest for tests, plain HTML/JS (plus a vendored three.js) for the viewer.

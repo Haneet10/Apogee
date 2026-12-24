@@ -139,6 +139,39 @@ check = load_field("examples/sod-farm.csv").check(d.east[ok], d.north[ok])
 check.inside_fraction, check.distance_95, check.fits_3_sigma
 ```
 
+## Which uncertainty matters? The error budget
+
+```bash
+apogee dispersion --wind 4 --budget
+```
+
+`--budget` adds 17 flights to the run: each input moved one standard deviation up and down on its own, the rest at nominal. Half the difference is that input's 1σ effect, and the squares add up to the variance:
+
+```
+Error budget  each input moved by 1σ on its own (the rest at nominal)
+
+Input           ±1σ     Apogee  Share  Landing  Share
+                           [m]    [%]      [m]    [%]
+──────────────  ──────  ──────  ─────  ───────  ─────
+Drag            ±5 %      -157     52       55      1
+Motor impulse   ±3 %      +150     47       63      1
+Airframe mass   ±2 %       -17      1       29      0
+Wind speed      ±1 m/s      -8      0      529     48
+Wind direction  ±15°        +0      0      537     49
+Rail tilt       ±0.5°       +0      0       75      1
+Rail heading    ±5°         +0      0        0      0
+Parachute Cd    ±5 %        +0      0       60      1
+
+Apogee   drag matters most (52 % of the variance). Together: 1σ 218 m (these 100 flights: 226 m)
+Landing  wind direction matters most (49 %). Landing shift is how far +1σ moves the landing point, in any direction.
+```
+
+So for Kestrel, the apogee uncertainty is half drag and half motor: a test flight that pins down the drag coefficient halves the apogee variance, and nothing else on the list is worth the effort. The landing point is all wind: the wind's direction moves it as much as its speed, so a wind forecast with a reliable direction shrinks the recovery area more than any change to the rocket.
+
+From Python, `apogee.budget.error_budget(rocket, site)` returns the contributions, their shares, the 1σ totals and a landing ellipse built from the budget alone (`budget.ellipse(0.95)`). The method is the linear uncertainty budget of the GUM (JCGM 100:2008, *Guide to the expression of uncertainty in measurement*, §5.1), with the sensitivity coefficients from central differences. It assumes the flight responds linearly over ±1σ; checked against 1,000 scattered flights, it does to within a few metres for every input ([`validation.md`](validation.md#error-budget-against-monte-carlo)). The Monte Carlo still sees what a linear budget cannot, such as the scattered landings centring 65 m nearer the pad than the nominal one because a turned wind shortens the drift by cos θ.
+
+How many runs? 100 flights give the 1σ spreads to about ±14 % (95 % interval) and the ellipse's size reasonably well, but when its two axes are nearly equal, its orientation is mostly sampling noise. Use `--runs 500` or more when the ellipse's shape or bearing matters.
+
 ## For engineers
 
 **Sampling.** Each input is drawn from an independent normal distribution around its nominal value. All draws are made up front from one seeded NumPy generator, so results do not depend on the number of worker processes. Multipliers are clipped to 0.5-1.5 and the wind speed to zero or more. A tilt draw below zero leans the rail the other way (heading + 180°).
@@ -161,12 +194,12 @@ check.inside_fraction, check.distance_95, check.fits_3_sigma
 | Zero scatter | every flight repeats the nominal flight exactly |
 | Same seed, 1 or 2 worker processes | identical flights |
 | More drag, less apogee; less drag, more | holds |
-
 | Sigma ellipses on 40,000 points from a correlated Gaussian | each holds its 1 − exp(−k²/2) share within 1 % |
 | Probability grid on 3,000 points from a known normal, 25 m cells | sums to 1 within 1 %; mean within 10 m; peak cell within −20 %/+5 % of the exact density (the kernel widens it slightly) |
 | Wind profile, 350° to 10° | interpolates through north |
 | One layer at 1,000 m against the plain power-law wind | identical below the layer |
 | Field distances on a square and an L-shaped field | exact to the metre; concave corner handled |
 | Example winds aloft against the same surface wind alone | drifts more than 30 % further |
+| Error budget against 1,000 scattered Kestrel flights | apogee 1σ 218 m vs 214 m, landing distance 1σ 540 m vs 547 m, every input's effect within a few metres of the least-squares slope fitted to the flights ([details](validation.md#error-budget-against-monte-carlo)) |
 
-Tests: [`tests/test_montecarlo.py`](../tests/test_montecarlo.py), [`tests/test_landing.py`](../tests/test_landing.py).
+Tests: [`tests/test_montecarlo.py`](../tests/test_montecarlo.py), [`tests/test_landing.py`](../tests/test_landing.py), [`tests/test_budget.py`](../tests/test_budget.py).

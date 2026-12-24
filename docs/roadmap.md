@@ -29,7 +29,7 @@ A second week that turns the simulator into a design tool: pick a motor, check s
 - [x] **Day 5a — OpenRocket import.** Read `.ork` files (zipped, gzipped or plain XML) into Apogee's rocket model, so an OpenRocket design flies without retyping: `apogee import` writes a YAML file with notes on anything approximated, and every command reads `.ork` directly. Kestrel rebuilt in OpenRocket (`examples/kestrel.ork`) imports to the same rocket. Mapping and limits in `docs/openrocket.md`.
 - [x] **Day 5b — OpenRocket cross-check.** OpenRocket 23.09 itself run headless (`validation/openrocket_reference.py`) on Kestrel and two of its own example designs: mass, CG, CP, CNα and drag from Mach 0.05 to 2.5, and the flights. Fin edge shapes (`cross_section`), `drag_curve` tables that replace the build-up, RockSim `.rse` thrust curves, and motors saved beside an `.ork` (OpenRocket stores only a motor's name, not its curve). Two importer bugs fixed (stale `auto` radii, a dropped stage override). Weathercocking gap settled: Apogee and OpenRocket agree; RocketPy is the outlier. Tables in `docs/validation.md`.
 - [x] **Day 6 — Mission-control viewer flow.** A landing screen that explains the project in seconds and plays a flight; a design panel (motor picker, target apogee, wind) that re-flies in the browser from precomputed runs; phone layout from 375 px; light and dark themes; calm motion and reduced-motion support. Built as `apogee explore` (motor × wind × target grid flown in parallel, `designs.json` manifest with the motor-finder checks), an intro card over the 3D view, the design strip (thrust-curve sparklines, out-of-reach marks, a one-line verdict, shareable `?motor=&wind=&target=` links) and an "every motor, this wind" reach chart; the strip folds to one line on phones.
-- [ ] **Day 7 — Validation and release.** Validation tables for the motor finder, stability and dispersion; README with new screenshots and a usage guide; v2.0.0 release notes.
+- [x] **Day 7 — Validation and release.** Validation tables for the motor finder, stability and dispersion; README with new screenshots and a usage guide; v2.0.0 release notes. OpenRocket 23.09 flew Kestrel on all twelve motors the finder flies (apogee within 0.3 % on the same curve and drag, same ranking; margin within 0.22 cal through every ascent); `apogee dispersion --budget`, a linear error budget checked input by input against a 1,000-flight Monte Carlo run; `docs/usage.md`; `CHANGELOG.md`.
 
 ## Backlog
 
@@ -42,5 +42,7 @@ A second week that turns the simulator into a design tool: pick a motor, check s
 - [ ] Launch lugs and rail buttons as drag (OpenRocket gives a model rocket's lug 6 % of its Cd; see `docs/validation.md`).
 
 - [ ] Supersonic fin lift: compare Apogee's linear theory with OpenRocket's third-order method against wind-tunnel data and pick one (20 % apart at Mach 1.5).
+
+- [ ] Motor data differences between sources: Apogee's K360 and L2200G files give shorter motors than OpenRocket's database (236 vs 329 mm, 665 vs 681 mm) and its K828FJ 4 % less impulse; check the manufacturers' sheets and correct the bundled files.
 
 - [ ] Trace the 7 mm CG offset on OpenRocket's dual-deploy example (stage mass override placement).

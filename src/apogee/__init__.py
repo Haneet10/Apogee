@@ -37,7 +37,7 @@ from apogee.pick import pick_motors
 from apogee.rocket import Rocket, RocketFileError, load_rocket
 from apogee.stability import stability_history
 
-__version__ = "0.6.0"
+__version__ = "2.0.0"
 
 __all__ = [
     "Aerodynamics",

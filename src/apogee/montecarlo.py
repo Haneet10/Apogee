@@ -61,6 +61,7 @@ __all__ = [
     "Scatter",
     "Track",
     "confidence_ellipse",
+    "covariance_ellipse",
     "fly_sample",
     "ground_track",
     "monte_carlo",
@@ -236,14 +237,34 @@ def confidence_ellipse(east: Vector, north: Vector, probability: float = 0.95) -
     if east.size < 3:
         raise ValueError("a confidence ellipse needs at least 3 points")
     cov = np.cov(np.vstack([east, north]))
-    values, vectors = np.linalg.eigh(cov)  # ascending
+    return covariance_ellipse(float(east.mean()), float(north.mean()), cov, probability)
+
+
+def covariance_ellipse(
+    east: float, north: float, cov: NDArray[np.float64], probability: float = 0.95
+) -> Ellipse:
+    """The ``probability`` ellipse of a bivariate normal with this centre and covariance.
+
+    ``cov`` is the 2×2 covariance of (east, north) [m²], from landing points or
+    from a linearised error budget (:mod:`apogee.budget`).
+
+    >>> e = covariance_ellipse(0.0, 0.0, np.diag([900.0, 100.0]), 0.95)
+    >>> round(e.semi_major, 1), round(e.semi_minor, 1), round(e.bearing)
+    (73.4, 24.5, 90)
+    """
+    if not 0.0 < probability < 1.0:
+        raise ValueError(f"probability must be between 0 and 1, got {probability}")
+    cov = np.asarray(cov, dtype=np.float64)
+    if cov.shape != (2, 2) or not np.isfinite(cov).all():
+        raise ValueError(f"cov must be a finite 2×2 matrix, got shape {cov.shape}")
+    values, vectors = np.linalg.eigh(0.5 * (cov + cov.T))  # ascending
     values = np.clip(values, 0.0, None)
     k = math.sqrt(-2.0 * math.log(1.0 - probability))
     major = vectors[:, 1]
     bearing = math.degrees(math.atan2(major[0], major[1])) % 180.0
     return Ellipse(
-        east=float(east.mean()),
-        north=float(north.mean()),
+        east=east,
+        north=north,
         semi_major=k * math.sqrt(values[1]),
         semi_minor=k * math.sqrt(values[0]),
         bearing=bearing,

@@ -52,6 +52,24 @@ JAR = CACHE / "OpenRocket-23.09.jar"
 # wind [m/s, the same at every height], wind from [deg]. OpenRocket 23.09 has one
 # wind speed for the whole flight, so these cases use a uniform wind.
 KESTREL_CASES = ("calm,5,0,0,0,270", "windy,5,5,90,4,270", "crosswind,5,0,0,4,270")
+# The motor finder's cross-check: Kestrel, calm, 5 m rail, on every catalogue motor
+# that `apogee pick --adapters` flies, using OpenRocket's own thrust curve for each.
+# (Apogee's catalogue name, OpenRocket's "maker/designation"): the same certified motor.
+KESTREL_MOTORS = (
+    ("Cesaroni K360", "Cesaroni/1281K360-13A"),
+    ("AeroTech K400C", "AeroTech/K400C"),
+    ("Cesaroni K400", "Cesaroni/1597K400-14A"),
+    ("Animal Motor Works K710", "AMW/1791K710-P"),
+    ("Cesaroni K650", "Cesaroni/1997K650-21A"),
+    ("AeroTech K828FJ", "AeroTech/K828FJ"),
+    ("Cesaroni K260", "Cesaroni/2285K260-P"),
+    ("AeroTech K1000T", "AeroTech/K1000T"),
+    ("Cesaroni L851", "Cesaroni/3683L851-P"),
+    ("AeroTech L2200G", "AeroTech/L2200G"),
+    ("AeroTech M650W", "AeroTech/M650W"),
+    ("Cesaroni M1670", "Cesaroni/6026M1670-P"),
+)
+MOTOR_CASES = tuple(f"motor:{name},5,0,0,0,270,{spec}" for name, spec in KESTREL_MOTORS)
 EXAMPLE_CASES = ("calm,1,0,0,0,270", "windy,1,0,0,4,270")
 EXAMPLES = ("A simple model rocket", "Dual parachute deployment")
 
@@ -147,7 +165,7 @@ def main() -> None:
     jar = fetch_jar()
     classes = compile_harness(jar)
     OUT.mkdir(exist_ok=True)
-    kestrel = run(jar, classes, ROOT / "examples" / "kestrel.ork", KESTREL_CASES)
+    kestrel = run(jar, classes, ROOT / "examples" / "kestrel.ork", KESTREL_CASES + MOTOR_CASES)
     print(f"Kestrel: apogee {kestrel['flights']['calm']['apogee']:.1f} m")  # type: ignore[index]
     for design in extract_examples(jar):
         result = run(jar, classes, design, EXAMPLE_CASES)

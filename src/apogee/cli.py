@@ -49,6 +49,7 @@ import numpy as np
 from apogee import __version__
 from apogee.aero import Aerodynamics
 from apogee.atmosphere import MAX_ALTITUDE, MIN_ALTITUDE, OutOfAtmosphereError, atmosphere
+from apogee.budget import ErrorBudget, budget_rows, error_budget
 from apogee.components import MassProperties
 from apogee.earth import G0
 from apogee.environment import LaunchSite, Wind, load_wind_profile
@@ -771,6 +772,38 @@ def _dispersion_report(d: Dispersion, out: TextIO, field: Field | None = None) -
         _field_report(d, field, out)
 
 
+def _budget_report(budget: ErrorBudget, d: Dispersion, out: TextIO) -> None:
+    """Which input drives the scatter, and how the linear estimate compares."""
+    out.write("\nError budget  each input moved by 1σ on its own (the rest at nominal)\n\n")
+    _table(
+        [
+            ("Input", ""),
+            ("±1σ", ""),
+            ("Apogee", "m"),
+            ("Share", "%"),
+            ("Landing", "m"),
+            ("Share", "%"),
+        ],
+        list(budget_rows(budget)),
+        out,
+        left=2,
+    )
+    top_a = budget.ranked("apogee")[0]
+    top_l = budget.ranked("landing")[0]
+    ok = d.landed
+    out.write(
+        f"\nApogee   {top_a.label.lower()} matters most "
+        f"({100 * budget.share(top_a, 'apogee'):.0f} % of the variance). "
+        f"Together: 1σ {budget.apogee_sigma:,.0f} m "
+        f"(these {len(d.samples):,} flights: {float(d.apogee[ok].std(ddof=1)):,.0f} m)\n"
+    )
+    out.write(
+        f"Landing  {top_l.label.lower()} matters most "
+        f"({100 * budget.share(top_l, 'landing'):.0f} %). Landing shift is how far +1σ "
+        "moves the landing point, in any direction.\n"
+    )
+
+
 def _field_report(d: Dispersion, field: Field, out: TextIO) -> None:
     ok = d.landed
     if ok.sum() < 3:
@@ -942,6 +975,12 @@ def _cmd_dispersion(args: argparse.Namespace, out: TextIO) -> int:
     _dispersion_report(d, out, field)
     if args.table is not None:
         _runs_table(d, out, None if args.table == 0 else args.table)
+    if args.budget:
+        try:
+            budget = error_budget(rocket, site, scatter=scatter, workers=args.workers, dt=args.dt)
+        except (FlightError, ValueError) as exc:
+            return _error(exc)
+        _budget_report(budget, d, out)
 
     if args.output != "none":
         path = Path(args.output) if args.output else default_dispersion_path(args.file, rocket)
@@ -1404,6 +1443,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         metavar="N",
         help="list the N farthest landings with their apogee and drift (default 10; 0 lists all)",
+    )
+    dis.add_argument(
+        "--budget",
+        action="store_true",
+        help="also fly each input ±1σ on its own (17 flights) and show which one drives "
+        "the apogee and landing scatter",
     )
     dis.set_defaults(handler=_cmd_dispersion)
 

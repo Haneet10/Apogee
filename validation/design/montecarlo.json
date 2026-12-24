@@ -1,0 +1,69 @@
+{
+  "case": "Kestrel (examples/rocket.yaml), 5 m vertical rail, 4 m/s wind from 270\u00b0",
+  "scatter": "default",
+  "runs": 1000,
+  "seed": 2026,
+  "dt": 0.05,
+  "descent_dt": 0.5,
+  "apogee_mean": 4929.283809019107,
+  "apogee_sigma": 214.15260907395157,
+  "landing_distance_sigma": 547.1171031394257,
+  "ellipse_95": {
+    "east": 2007.434417187556,
+    "north": -18.578617836741195,
+    "semi_major": 1380.122330914502,
+    "semi_minor": 1303.1840649651165,
+    "bearing": 0.6062787784371323
+  },
+  "fitted": {
+    "wind_speed": {
+      "apogee": -7.285617234746784,
+      "east": 505.9711820321869,
+      "north": -15.923631452500128,
+      "landing_distance": 529.5552167464103
+    },
+    "wind_direction": {
+      "apogee": -0.26565686221479967,
+      "east": -7.166701380459003,
+      "north": -532.9336696865057,
+      "landing_distance": 0.7375482951425717
+    },
+    "tilt": {
+      "apogee": 0.22831474855831063,
+      "east": -2.4129657567098177,
+      "north": 80.62328625325941,
+      "landing_distance": -2.0069063654478123
+    },
+    "heading": {
+      "apogee": 0.0014221536183222207,
+      "east": 0.20127610471018728,
+      "north": -0.06286422391529504,
+      "landing_distance": 0.16381336791541654
+    },
+    "dry_mass": {
+      "apogee": -16.961071674259095,
+      "east": -27.39346358704058,
+      "north": -6.57628406054399,
+      "landing_distance": -30.14071624974178
+    },
+    "thrust": {
+      "apogee": 149.9099034422481,
+      "east": 62.1062736030542,
+      "north": -11.135597531860581,
+      "landing_distance": 63.23068039733362
+    },
+    "drag": {
+      "apogee": -157.42122860333646,
+      "east": -51.86569780360234,
+      "north": 0.3405419051008712,
+      "landing_distance": -56.13756979818597
+    },
+    "parachute_cd": {
+      "apogee": 0.06921174396027477,
+      "east": 55.29687236179096,
+      "north": -0.6750786502884681,
+      "landing_distance": 60.705555049466966
+    }
+  },
+  "budget_ellipse_holds": 0.945
+}

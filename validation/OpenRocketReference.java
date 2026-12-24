@@ -10,7 +10,10 @@
  *
  * Usage (what the script runs):
  *     java -Djava.awt.headless=true -cp OpenRocket-23.09.jar:. OpenRocketReference \
- *         design.ork out_dir case,rail_m,tilt_deg,heading_deg,wind_ms,wind_from_deg ...
+ *         design.ork out_dir case,rail_m,tilt_deg,heading_deg,wind_ms,wind_from_deg[,maker/motor] ...
+ *
+ * The optional last field swaps the motor for that case: OpenRocket's own thrust curve
+ * for, say, "AeroTech/M650W" goes into the same mount with the same overhang.
  *
  * Output: out_dir/<design>.json (static analysis, motor, flight summaries) and
  * out_dir/<design>-<case>.csv (flight every 0.1 s).
@@ -74,6 +77,55 @@ public final class OpenRocketReference {
         return calc.getAerodynamicForces(config, fc, new WarningSet());
     }
 
+    /** The motor's name, mass data and thrust curve as a JSON object. */
+    private static void motorJson(StringBuilder json, Motor motor) {
+        json.append("{\"designation\": ").append(str(motor.getDesignation()));
+        if (motor instanceof ThrustCurveMotor) {
+            ThrustCurveMotor t = (ThrustCurveMotor) motor;
+            json.append(", \"common_name\": ").append(str(t.getCommonName()));
+            json.append(", \"manufacturer\": ").append(str(t.getManufacturer().getDisplayName()));
+            json.append(", \"diameter\": ").append(num(t.getDiameter()));
+            json.append(", \"length\": ").append(num(t.getLength()));
+            json.append(", \"total_impulse\": ").append(num(t.getTotalImpulseEstimate()));
+            json.append(", \"burn_time\": ").append(num(t.getBurnTimeEstimate()));
+            json.append(", \"launch_mass\": ").append(num(t.getLaunchMass()));
+            json.append(", \"burnout_mass\": ").append(num(t.getBurnoutMass()));
+            json.append(", \"time\": [");
+            double[] ts = t.getTimePoints();
+            double[] fs = t.getThrustPoints();
+            for (int i = 0; i < ts.length; i++) {
+                json.append(i == 0 ? "" : ", ").append(num(ts[i]));
+            }
+            json.append("], \"thrust\": [");
+            for (int i = 0; i < fs.length; i++) {
+                json.append(i == 0 ? "" : ", ").append(num(fs[i]));
+            }
+            json.append("]");
+        }
+        json.append("}");
+    }
+
+    /**
+     * A motor from OpenRocket's database by "Maker/Name", the common name or the
+     * full designation (e.g. "Cesaroni/M1670", "Cesaroni/1997K650-21A"):
+     * the first thrust curve of the matching motor set, the one OpenRocket offers by default.
+     */
+    private static Motor findMotor(String spec) {
+        String[] mm = spec.split("/");
+        String maker = mm[0].toLowerCase(Locale.ROOT);
+        for (net.sf.openrocket.database.motor.ThrustCurveMotorSet set
+                : Application.getThrustCurveMotorSetDatabase().getMotorSets()) {
+            String m = set.getManufacturer().getDisplayName().toLowerCase(Locale.ROOT)
+                    + " " + set.getManufacturer().getSimpleName().toLowerCase(Locale.ROOT);
+            boolean named = set.getCommonName().equalsIgnoreCase(mm[1])
+                    || set.getDesignation().equalsIgnoreCase(mm[1]);
+            if (m.contains(maker) && named) {
+                return set.getMotors().get(0);
+            }
+        }
+        throw new IllegalArgumentException("OpenRocket has no motor " + spec);
+    }
+
     public static void main(String[] args) throws Exception {
         if (args.length < 2) {
             System.err.println("usage: OpenRocketReference design.ork out_dir [case,rail,tilt,heading,wind,from ...]");
@@ -128,31 +180,7 @@ public final class OpenRocketReference {
         if (mc == null) {
             json.append("null");
         } else {
-            Motor motor = mc.getMotor();
-            json.append("{\"designation\": ").append(str(motor.getDesignation()));
-            if (motor instanceof ThrustCurveMotor) {
-                ThrustCurveMotor t = (ThrustCurveMotor) motor;
-                json.append(", \"common_name\": ").append(str(t.getCommonName()));
-                json.append(", \"manufacturer\": ").append(str(t.getManufacturer().getDisplayName()));
-                json.append(", \"diameter\": ").append(num(t.getDiameter()));
-                json.append(", \"length\": ").append(num(t.getLength()));
-                json.append(", \"total_impulse\": ").append(num(t.getTotalImpulseEstimate()));
-                json.append(", \"burn_time\": ").append(num(t.getBurnTimeEstimate()));
-                json.append(", \"launch_mass\": ").append(num(t.getLaunchMass()));
-                json.append(", \"burnout_mass\": ").append(num(t.getBurnoutMass()));
-                json.append(", \"time\": [");
-                double[] ts = t.getTimePoints();
-                double[] fs = t.getThrustPoints();
-                for (int i = 0; i < ts.length; i++) {
-                    json.append(i == 0 ? "" : ", ").append(num(ts[i]));
-                }
-                json.append("], \"thrust\": [");
-                for (int i = 0; i < fs.length; i++) {
-                    json.append(i == 0 ? "" : ", ").append(num(fs[i]));
-                }
-                json.append("]");
-            }
-            json.append("}");
+            motorJson(json, mc.getMotor());
         }
 
         // Static aerodynamics, power off, about the launch CG: at zero angle of attack
@@ -187,12 +215,20 @@ public final class OpenRocketReference {
         json.append("\n  ]");
 
         // Flights.
-        json.append(",\n  \"flights\": {");
+        // Flights: the launch cases under "flights", motor swaps under "motor_flights".
+        StringBuilder launches = new StringBuilder();
+        StringBuilder swaps = new StringBuilder();
         Simulation sim = doc.getSimulations().get(0);
         sim.setFlightConfigurationId(config.getId());
+        Motor original = mc == null ? null : mc.getMotor();
         for (int c = 2; c < args.length; c++) {
             String[] p = args[c].split(",");
             String name = p[0];
+            if (mc != null) {
+                mc.setMotor(p.length > 6 ? findMotor(p[6]) : original);
+                rocket.fireComponentChangeEvent(
+                        net.sf.openrocket.rocketcomponent.ComponentChangeEvent.MOTOR_CHANGE);
+            }
             SimulationOptions o = sim.getOptions();
             o.setLaunchRodLength(Double.parseDouble(p[1]));
             o.setLaunchRodAngle(Math.toRadians(Double.parseDouble(p[2])));
@@ -223,14 +259,19 @@ public final class OpenRocketReference {
             };
             String[] heads = {"time", "altitude", "speed", "east", "north", "mach", "mass", "cg", "cp",
                 "stability", "cd", "aoa", "thrust", "theta"};
-            File csv = new File(out, stem + "-" + name + ".csv");
+            // Motor-swap cases only keep the ascent, which is what they are compared on.
+            File csv = new File(out, stem + "-" + name.replaceAll("[^A-Za-z0-9]+", "-") + ".csv");
             double nextT = 0.0;
             double last = b.getLast(FlightDataType.TYPE_TIME);
+            double end = p.length > 6 ? data.getTimeToApogee() + 0.05 : last;
             try (PrintWriter pw = new PrintWriter(csv, "UTF-8")) {
                 pw.println(String.join(",", heads));
                 List<Double> time = b.get(FlightDataType.TYPE_TIME);
                 for (int i = 0; i < time.size(); i++) {
                     double t = time.get(i);
+                    if (t > end) {
+                        break;
+                    }
                     if (t + 1e-9 < nextT && i != time.size() - 1) {
                         continue;
                     }
@@ -247,28 +288,38 @@ public final class OpenRocketReference {
 
             double eastLast = b.getLast(FlightDataType.TYPE_POSITION_X);
             double northLast = b.getLast(FlightDataType.TYPE_POSITION_Y);
-            json.append(c == 2 ? "\n    " : ",\n    ").append(str(name)).append(": {");
-            json.append("\"rail_length\": ").append(p[1]).append(", \"tilt\": ").append(p[2]);
-            json.append(", \"heading\": ").append(p[3]).append(", \"wind_speed\": ").append(p[4]);
-            json.append(", \"wind_from\": ").append(p[5]);
-            json.append(", \"apogee\": ").append(num(data.getMaxAltitude()));
-            json.append(", \"time_to_apogee\": ").append(num(data.getTimeToApogee()));
-            json.append(", \"max_speed\": ").append(num(data.getMaxVelocity()));
-            json.append(", \"max_mach\": ").append(num(data.getMaxMachNumber()));
-            json.append(", \"max_acceleration\": ").append(num(data.getMaxAcceleration()));
-            json.append(", \"rail_exit_speed\": ").append(num(data.getLaunchRodVelocity()));
-            json.append(", \"landing_time\": ").append(num(last));
-            json.append(", \"landing_speed\": ").append(num(data.getGroundHitVelocity()));
-            json.append(", \"landing_east\": ").append(num(eastLast));
-            json.append(", \"landing_north\": ").append(num(northLast));
-            json.append(", \"warnings\": [");
+            StringBuilder fj = p.length > 6 ? swaps : launches;
+            fj.append(fj.length() == 0 ? "\n    " : ",\n    ").append(str(p.length > 6 ? name.replaceFirst("^motor:", "") : name)).append(": {");
+            fj.append("\"rail_length\": ").append(p[1]).append(", \"tilt\": ").append(p[2]);
+            fj.append(", \"heading\": ").append(p[3]).append(", \"wind_speed\": ").append(p[4]);
+            fj.append(", \"wind_from\": ").append(p[5]);
+            if (mc != null && p.length > 6) {
+                fj.append(", \"motor\": ");
+                motorJson(fj, mc.getMotor());
+            }
+            if (mc != null) {
+                fj.append(", \"liftoff_mass\": ").append(num(MassCalculator.calculateLaunch(config).getMass()));
+            }
+            fj.append(", \"apogee\": ").append(num(data.getMaxAltitude()));
+            fj.append(", \"time_to_apogee\": ").append(num(data.getTimeToApogee()));
+            fj.append(", \"max_speed\": ").append(num(data.getMaxVelocity()));
+            fj.append(", \"max_mach\": ").append(num(data.getMaxMachNumber()));
+            fj.append(", \"max_acceleration\": ").append(num(data.getMaxAcceleration()));
+            fj.append(", \"rail_exit_speed\": ").append(num(data.getLaunchRodVelocity()));
+            fj.append(", \"landing_time\": ").append(num(last));
+            fj.append(", \"landing_speed\": ").append(num(data.getGroundHitVelocity()));
+            fj.append(", \"landing_east\": ").append(num(eastLast));
+            fj.append(", \"landing_north\": ").append(num(northLast));
+            fj.append(", \"warnings\": [");
             int k = 0;
             for (Object w : data.getWarningSet()) {
-                json.append(k++ == 0 ? "" : ", ").append(str(w.toString()));
+                fj.append(k++ == 0 ? "" : ", ").append(str(w.toString()));
             }
-            json.append("], \"events\": [").append(String.join(", ", events)).append("]}");
+            fj.append("], \"events\": [").append(String.join(", ", events)).append("]}");
         }
-        json.append("\n  }\n}\n");
+        json.append(",\n  \"flights\": {").append(launches).append("\n  }");
+        json.append(",\n  \"motor_flights\": {").append(swaps).append("\n  }");
+        json.append("\n}\n");
         try (PrintWriter pw = new PrintWriter(new File(out, stem + ".json"), "UTF-8")) {
             pw.print(json);
         }

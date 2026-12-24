@@ -9,9 +9,7 @@
   <meta property="og:title" content="Apogee flight viewer">
   <meta property="og:description" content="Play back a simulated rocket flight from the launch rail to touchdown.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3c4 4 5 9 5 14v6h-10v-6c0-5 1-10 5-14z' fill='%23d9481c'/%3E%3Cpath d='M11 19l-4 6h4zM21 19l4 6h-4z' fill='%2315171b'/%3E%3C/svg%3E">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="fonts/fonts.css">
   <link rel="stylesheet" href="style.css">
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
@@ -301,6 +299,7 @@ apogee simulate my_rocket.yaml --json flight.json</code></pre>
     <div class="foot-col">
       <h2>About</h2>
       <p>Apogee is a 6-DOF rocket flight simulator in Python, validated against RocketPy to 0.03 % on apogee, with a closed-loop airbrake flight computer (Kalman filter and predictive control). <a href="https://github.com/Haneet10/Apogee">Source and method on GitHub</a>.</p>
+      <p>A simulator for learning and design studies. It does not replace your range safety officer's checks or the NAR and Tripoli safety codes. No cookies or analytics; your theme is remembered in this browser only.</p>
     </div>
   </footer>
 

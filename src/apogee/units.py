@@ -16,6 +16,7 @@ Bare numbers are always SI (metres, kilograms, kg/m³). Everything returned is S
 from __future__ import annotations
 
 import math
+import numbers
 import re
 
 __all__ = ["UnitError", "parse_density", "parse_length", "parse_mass", "parse_quantity"]
@@ -89,7 +90,9 @@ def parse_quantity(value: object, kind: str, *, allow_zero: bool = False) -> flo
     examples = ", ".join(f"2.5{u}" for u in list(units)[:3])
     if isinstance(value, bool):
         raise UnitError(f"expected a {kind}, got {value!r}; write e.g. {examples}")
-    if isinstance(value, int | float):
+    if isinstance(value, numbers.Real):
+        # numbers.Real, not int | float, so NumPy scalars from a design sweep
+        # (np.float32, np.int64) read like the plain numbers they are.
         number, factor = float(value), 1.0
     elif isinstance(value, str):
         if "," in value and not _THOUSANDS_RE.match(value.replace("_", "")):

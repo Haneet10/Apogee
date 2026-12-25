@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 
 from apogee.units import UnitError, parse_density, parse_length, parse_mass
@@ -92,6 +93,11 @@ def test_zero_and_negative():
     assert parse_length("0mm", allow_zero=True) == 0.0
     with pytest.raises(UnitError, match="zero or more"):
         parse_length("-1mm", allow_zero=True)
+
+
+@pytest.mark.parametrize("value", [np.float32(0.25), np.float64(0.25), np.int64(2)])
+def test_numpy_scalars_are_read_as_si(value):
+    assert parse_length(value) == pytest.approx(float(value))
 
 
 @pytest.mark.parametrize("value", [float("inf"), float("nan"), "1e400 mm"])
